@@ -40,6 +40,9 @@ const gridAt=async(lat,lon,z=11)=>{
   return page.locator('#fieldFormat').inputValue();
 };
 assert.equal(await gridAt(55.75,37.6),'wgs84','outside every country grid, Coordinates');
+// Military grid starts off in Settings, and a grid that is off is never offered.
+assert.equal(await page.locator('#fieldFormat option[value="mgrs"]').count(),0,'Military grid is not offered while it is off');
+await page.click('#tab-set');await page.click('#militaryToggle');await page.click('#tab-field');
 await pickGrid('mgrs');
 assert.equal(await gridAt(56.0,38.0),'mgrs','Global MGRS chosen by hand holds outside a country');
 assert.equal(await gridAt(4.9,114.94),'brunei','Brunei selects Brunei MGR');

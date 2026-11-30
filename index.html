@@ -462,7 +462,7 @@
   <div class="overlay" id="pointOverlay" role="dialog" aria-modal="true" aria-labelledby="pointTitle">
     <div class="modal point-modal">
       <div class="point-heading"><h3 id="pointTitle">Select a point</h3><button id="pointClose" aria-label="Close point map">×</button></div>
-      <div class="point-toolbar"><div class="point-layers" role="group" aria-label="Map layer"><button id="pointStreet" aria-pressed="true">Street</button><button id="pointTopo" aria-pressed="false">Topo</button><button id="pointSatellite" aria-pressed="false">Satellite</button></div><label class="point-grid-control"><input type="checkbox" id="pointGrid"> Grid</label><label class="point-grid-control"><input type="checkbox" id="pointLabels" checked> Labels</label><label class="point-tap-control"><input type="checkbox" id="pointTap"> Tap to add</label><span id="pointPreset"></span><span id="pointCount"></span></div>
+      <div class="point-toolbar"><div class="point-layers" role="group" aria-label="Map layer"><button id="pointStreet" aria-pressed="true">Street</button><button id="pointTopo" aria-pressed="false">Topo</button><button id="pointSatellite" aria-pressed="false">Satellite</button></div><label class="point-grid-control"><input type="checkbox" id="pointGrid"> Grid</label><label class="point-grid-control"><input type="checkbox" id="pointLabels" checked> Labels</label><label class="point-tap-control"><input type="checkbox" id="pointTap"> Tap to add</label><label class="point-route-control"><input type="checkbox" id="pointRoute"> Connect points</label><span id="pointPreset"></span><span id="pointCount"></span></div>
       <div class="point-map-wrap"><div id="pointMap" tabindex="0" aria-label="Point map. Arrow keys move the crosshair location; plus and minus zoom; Enter adds the point."></div><svg class="point-crosshair" aria-hidden="true" viewBox="0 0 32 32"><path class="crosshair-edge" d="M16 2V10 M16 22V30 M2 16H10 M22 16H30"/><path class="crosshair-core" d="M16 2V10 M16 22V30 M2 16H10 M22 16H30"/></svg></div>
       <div class="point-footer"><div class="point-readout"><div class="readout-text"><span class="readout-grid" id="pointReadoutGrid"></span><div id="pointCoordinate"></div><div id="pointFormatPreview" aria-live="polite"></div></div><div class="point-actions"><button class="setting-action primary" id="pointDone">Done</button><button class="setting-action" id="pointContinue">Add point</button><button class="setting-action primary" id="pointConfirm">Add point and close</button></div></div><p id="pointDistance" aria-live="polite"></p><div class="point-notices"><p class="point-status" id="pointUnresolved" hidden></p><p class="point-status" id="pointNetwork" hidden></p><p class="point-status" id="pointSnapshotStatus" role="status" hidden></p><p class="point-status" id="pointAdded" role="status"></p></div></div>
     </div>
@@ -1238,14 +1238,15 @@
       return !COUNTRY_PRESETS.includes(state.from)||!COUNTRY_PRESETS.includes(id);
     }
     function outputListed(id){return id==="mgrs"?GLOBAL_FORMATS.some(outputAllowed):outputAllowed(id);}
-    function buildSel(sel){ const ids=sel.id==="fromSys"?["auto",...PRESET_ORDER]:PRESET_ORDER;sel.innerHTML=ids.filter(id=>presetEnabled(id)&&(sel.id!=="toSys"||outputListed(id))).map(id=>`<option value="${id}">${id==="mgrs"?"Military grid":PRESETS[id].name}</option>`).join(""); }
+    function buildSel(sel){ const ids=sel.id==="fromSys"?["auto",...PRESET_ORDER]:PRESET_ORDER;sel.innerHTML=ids.filter(id=>presetEnabled(id)&&(sel.id!=="toSys"||outputListed(id))).map(id=>`<option value="${id}">${id==="mgrs"?"Military grid ("+(state.settings.mgrs.format==="globalutm"?"UTM":"MGRS")+")":PRESETS[id].name}</option>`).join(""); }
     function syncFormat(side){
       const id=state[side],global=GLOBAL_FORMATS.includes(id);
       if(global&&!state.militaryEnabled){state.militaryEnabled=true;save();}
       buildSel($("#"+side+"Sys"));
       if(side==="from"&&id!=="auto")$("#fromSys option[value=auto]")?.remove();
       $("#"+side+"Sys").value=global?"mgrs":id;
-      $("#"+side+"FormatWrap").hidden=!global;
+      // MGRS or UTM is chosen in Settings; the list names it rather than offering it here.
+      $("#"+side+"FormatWrap").hidden=true;
       if(side==="to")for(const o of $("#toFormat").options)o.disabled=!outputAllowed(o.value);
       if(global)$("#"+side+"Format").value=id;
     }
@@ -1585,7 +1586,7 @@
       try{return (locationGuess||=MapSupport.approximateLocation({helper:MAP_HELPER})).current();}
       catch(_){return {lat:1.35,lon:103.82,zoom:10};}
     };
-    const pointPicker=createPointPicker({history:{undo:()=>{undo();return existingMapPoints();},redo:()=>{redo();return existingMapPoints();}},projection:projectionFor,contains:presetContains,fine:id=>fineGrid(id==='globalutm'?'mgrs':id),preview:mapPointPreview,onConfirm:addMapPoint,onViewChange:view=>{state.pointMapView=view;save();},capture:()=>({state:snapshot(),lastLocation:state.lastLocation,pointMapView:state.pointMapView,past:[...history.past],future:[...history.future]}),retract:saved=>{mapAdds.retract();history.past=saved.past;history.future=saved.future;restore(saved.state);state.lastLocation=saved.lastLocation;state.pointMapView=saved.pointMapView;save();pointOptions={...pointOptions,...existingMapPoints()};}});
+    const pointPicker=createPointPicker({history:{undo:()=>{undo();return existingMapPoints();},redo:()=>{redo();return existingMapPoints();}},projection:projectionFor,contains:presetContains,fine:id=>fineGrid(id==='globalutm'?'mgrs':id),preview:mapPointPreview,onConfirm:addMapPoint,onConnect:on=>{const box=$("#measureRoute");if(box.checked===on)return;box.checked=on;box.dispatchEvent(new Event("change"));},onViewChange:view=>{state.pointMapView=view;save();},capture:()=>({state:snapshot(),lastLocation:state.lastLocation,pointMapView:state.pointMapView,past:[...history.past],future:[...history.future]}),retract:saved=>{mapAdds.retract();history.past=saved.past;history.future=saved.future;restore(saved.state);state.lastLocation=saved.lastLocation;state.pointMapView=saved.pointMapView;save();pointOptions={...pointOptions,...existingMapPoints()};}});
     // Warm the guess before the click so the first open already has it.
     for(const event of ["pointerenter","focus"])$("#selectMap").addEventListener(event,guessLocation,{once:true,passive:true});
     // Check satellite coverage while idle; map tiles load only when viewed.
@@ -2971,9 +2972,11 @@
     });
     $("#toSys").addEventListener("change",()=>{ outputFellBack=""; state.to=$("#toSys").value;if(state.to==="mgrs")state.to=state.settings.mgrs.format||"mgrs";state.explicitOutput=true;state.mapOutputRegion=COUNTRY_PRESETS.includes(state.to)?state.to:null;
       readRows();const shown=state.points?.length?state.points:existingMapPoints().points;
-      const home=shown.length&&GLOBAL_FORMATS.includes(state.to)?enabledGrid(shown):null,known=keptGrid(home)===state.to;
+      const home=shown.length&&GLOBAL_FORMATS.includes(state.to)?enabledGrid(shown):null;
       noteChoice(shown,state.to);
-      if(home&&!known)setTimeout(()=>showAlert(gridChoiceAlert(home,state.to),value=>{if(value==="alt"){$("#toSys").value=home;$("#toSys").dispatchEvent(new Event("change"));}}));
+      // Picking a military grid by hand where every point sits in a country with its
+      // own grid always asks.
+      if(home)setTimeout(()=>showAlert(gridChoiceAlert(home,state.to),value=>{if(value==="alt"){$("#toSys").value=home;$("#toSys").dispatchEvent(new Event("change"));}}));
       // A country grid that cannot hold every point says so, as a point off the grid does
       // on the Point Picker.
       const away=COUNTRY_PRESETS.includes(state.to)?outsideNotice(state.to,shown):"";
@@ -3270,7 +3273,7 @@
       globalFormat:()=>state.settings.mgrs.format||'mgrs',setGlobalFormat:id=>{state.settings.mgrs.format=id;save();},
       countryPresets:COUNTRY_PRESETS,presetName:id=>PRESETS[id].name,
       homeGrid:points=>points.length?enabledGrid(points):null,otherGridNotice,fineGrid:id=>fineGrid(id==='globalutm'?'mgrs':id),
-      localGrid:(lat,lon)=>COUNTRY_PRESETS.find(id=>presetLikely(id,lat,lon))||null,
+      localGrid:(lat,lon)=>COUNTRY_PRESETS.find(id=>presetEnabled(id)&&presetLikely(id,lat,lon))||null,enabled:presetEnabled,
       presetHolds:(id,lat,lon)=>{try{return presetContains(id,lat,lon);}catch(_){return false;}},
       toast,
       // The picker is the converter's output by another route, so it writes references
@@ -3365,6 +3368,8 @@
             if(GLOBAL_FORMATS.includes(state.from)){$("#fromFormat").value=v;$("#fromFormat").dispatchEvent(new Event("change"));}
             s.format=v;
             if(GLOBAL_FORMATS.includes(state.to)){$("#toFormat").value=v;$("#toFormat").dispatchEvent(new Event("change"));}
+            // The grid lists name the format, so they are rebuilt with it.
+            syncFormat("from");syncFormat("to");
             save();renderSettings();
           })}</div>`+(format==="mgrs"?"":`<div class="example">Example: <b>${globalExample(format,S)}</b></div>`);
           if(format!=="mgrs")return h+`<div class="note">Zone, easting and northing in meters. N/S indicate hemispheres; use “band” for a latitude band. WGS 84 datum.</div>`;

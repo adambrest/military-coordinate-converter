@@ -42,6 +42,7 @@
 
 .point-toolbar label{font-size:12px;display:inline-flex;align-items:center;gap:4px}
 .point-modal.tap-mode .point-crosshair{display:none}
+.point-route-control{font-size:12px;display:inline-flex;align-items:center;gap:4px}
 #pointDone{display:none}
 .point-modal.tap-mode #pointDone{display:inline-flex}
 .point-modal.tap-mode #pointContinue,.point-modal.tap-mode #pointConfirm{display:none}

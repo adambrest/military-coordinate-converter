@@ -1,7 +1,7 @@
 /* Crosshair point selection. Only visible street/satellite tiles are requested. */
 (function(root){
   "use strict";
-  root.createPointPicker=function({preview,onConfirm,onViewChange,projection,contains,capture,retract,fine,history}){
+  root.createPointPicker=function({onConnect,preview,onConfirm,onViewChange,projection,contains,capture,retract,fine,history}){
     const $=id=>document.getElementById(id),overlay=$("pointOverlay");
     const STREET_ZOOM=7;
     let tapTip,imageExport,fullScreen,gps,route,picks=0,redos=0,pointLabels,map,countries,labels,markers,streets,topo,satellite,options={},returnFocus,frame,stableCenter,limitCenter,pointAutoZoom,grid,target;
@@ -99,6 +99,7 @@
       points.forEach((p,i)=>{
         MapSupport.marker(map,names?{...p,name:names[i]}:p).addTo(markers);
       });
+      $("pointRoute").checked=!!options.connected;
       $("pointCount").textContent=points.length+(options.readOnly?" output point":" existing point")+(points.length===1?"":"s");
       pointAutoZoom&&pointAutoZoom.sync();
       pointLabels?.run();
@@ -210,6 +211,8 @@
     }
     const gridChoice=MapSupport.gridToggle($('pointGrid'),()=>grid?.refresh());
     $('pointTap').addEventListener('change',()=>{overlay.querySelector('.point-modal').classList.toggle('tap-mode',$('pointTap').checked);target?.update();});
+    // The same switch as the converter's, so a route can be joined while picking.
+    $("pointRoute").addEventListener("change",()=>{options={...options,connected:$("pointRoute").checked};onConnect?.(options.connected);drawPoints(options.points||[]);});
     $("pointClose").addEventListener("click",close);
     $("pointDone").addEventListener("click",()=>{if(!busy)close();});
     $("pointConfirm").addEventListener("click",()=>confirm(false));$("pointContinue").addEventListener("click",()=>confirm(true));

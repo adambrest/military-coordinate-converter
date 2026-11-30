@@ -1,7 +1,7 @@
 /* Independent map-first point collection. Uses the existing local coordinate engine. */
 (function(root){
 'use strict';
-root.createFieldMap=function({formatter,projection,presets,onConvert,helper,countryPresets=[],presetName=id=>id,localGrid=()=>null,presetHolds=()=>true,homeGrid=()=>null,otherGridNotice=()=>'',fineGrid=()=>false,readInput=async()=>[],ask=async()=>false,gridChoiceAlert=null,boundary=()=>null,onMaps=()=>{},globalFormat=()=> 'mgrs',setGlobalFormat=()=>{},convertLabel=()=>'Send to converter',toast=null}){
+root.createFieldMap=function({formatter,projection,presets,onConvert,helper,countryPresets=[],presetName=id=>id,localGrid=()=>null,presetHolds=()=>true,homeGrid=()=>null,otherGridNotice=()=>'',fineGrid=()=>false,readInput=async()=>[],ask=async()=>false,gridChoiceAlert=null,boundary=()=>null,onMaps=()=>{},globalFormat=()=> 'mgrs',setGlobalFormat=()=>{},convertLabel=()=>'Send to converter',toast=null,enabled=()=>true}){
  const $=id=>document.getElementById(id),key='mike-golf-romeo-field-v1';
  // `preferred` is a global grid someone chose by hand; `area` is the country grid the
  // view was last over, so a grid only changes on the way into or out of a country.
@@ -17,13 +17,19 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  const gridName=id=>GRID_LABELS[id]||presetName(id);
  const isCountry=id=>countryPresets.includes(id);
  const fits=(id,p)=>!isCountry(id)||presetHolds(id,p.lat,p.lon);
+ const isGlobal=id=>id==='mgrs'||id==='globalutm';
+ // Military grid in the reader's chosen format (MGRS or UTM), when Settings has it on.
+ const military=()=>enabled('mgrs')?globalFormat():null;
+ // A grid Settings has turned off is never offered or chosen here.
+ const usable=id=>enabled(isGlobal(id)?'mgrs':id);
  // The whole collection decides how each reference is written, so the formatter is
  // built once per change and reused by the list, the copy and the crosshair readout.
  function writer(){if(!written)written=formatter(points,system);return written;}
  function coordinate(p){try{return writer().text(p);}catch(e){return e.message;}}
  function render(){
   $('fieldFormat').value=system==='globalutm'?'mgrs':system;$('fieldRoute').checked=connected;
-  $('fieldMilitaryFormatWrap').hidden=!['mgrs','globalutm'].includes(system);$('fieldMilitaryFormat').value=system;
+  // MGRS or UTM is chosen in Settings, so the list names the format instead of offering it.
+  $('fieldMilitaryFormatWrap').hidden=true;
   $('fieldTotal').textContent=points.length?points.length+(points.length===1?' point':' points'):'';
   $('fieldDistance').textContent=connected?RouteTools.summary(points):'';
   // A global grid picked by hand where a country grid would serve is kept, and said
@@ -107,8 +113,8 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   area=local;
   let next=system;
   // A grid chosen by hand in this country before is kept rather than switched back.
-  if(local){if(choices[local]&&presets.includes(choices[local]))next=choices[local];else if(!(system==='wgs84'&&preferred==='wgs84'))next=local;}
-  else if(isCountry(system))next=preferred==='mgrs'?'mgrs':'wgs84';
+  if(local){if(choices[local]&&presets.includes(choices[local])&&usable(choices[local]))next=isGlobal(choices[local])?military():choices[local];else if(!(system==='wgs84'&&preferred==='wgs84'))next=local;}
+  else if(isCountry(system))next=preferred==='mgrs'&&military()||'wgs84';
   if(next===system)return false;
   system=next;written=null;return true;
  }
@@ -122,18 +128,18 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   const here=[],elsewhere=[];
   if(points.length&&!pointFits)pointFits=presets.filter(id=>points.every(p=>fits(id,p)));
   for(const id of presets){
-   if(id==='globalutm')continue;
+   if(id==='globalutm'||!usable(id))continue;
    const ok=points.length?pointFits.includes(id):!isCountry(id)||(center&&presetHolds(id,center.lat,MapSupport.longitude(center.lng)));
    (ok?here:elsewhere).push(id);
   }
   const labels=points.length?['Fits your points','Outside your points']:['Covers this area','Other areas'];
-  const signature=labels[0]+':'+here.join(',')+'|'+elsewhere.join(',');
+  const signature=labels[0]+':'+here.join(',')+'|'+elsewhere.join(',')+'|'+globalFormat();
   if(select.dataset.signature!==signature){
    select.dataset.signature=signature;
    const group=(label,ids,disabled)=>{
     if(!ids.length)return null;
     const el=document.createElement('optgroup');el.label=label;
-    for(const id of ids){const o=new Option(id==='mgrs'?'Military grid':gridName(id),id);o.disabled=disabled;el.append(o);}
+    for(const id of ids){const o=new Option(id==='mgrs'?'Military grid ('+(globalFormat()==='globalutm'?'UTM':'MGRS')+')':gridName(id),id);o.disabled=disabled;el.append(o);}
     return el;
    };
    select.replaceChildren(...[group(labels[0],here,false),group(labels[1],elsewhere,!!points.length)].filter(Boolean));
@@ -289,11 +295,11 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   if(!incoming.every(p=>fits(system,p))){
    const outside=incoming.filter(p=>!fits(system,p)).length,country=presetName(system).replace(/ MGR$/,'');
    const answer=await ask({title:incoming.length===1?'This point is outside '+country:outside+' of these points are outside '+country,
-    detail:presetName(system)+' only covers '+country+', so it cannot write '+(outside===1?'this point':'them')+'. To add '+(incoming.length===1?'it':'them')+', every point in this list has to be written in Global MGRS or Coordinates instead.',
-    confirm:'Use Global MGRS',alt:'Use Coordinates'});
+    detail:presetName(system)+' only covers '+country+', so it cannot write '+(outside===1?'this point':'them')+'. To add '+(incoming.length===1?'it':'them')+', every point in this list has to be written in '+(military()?gridName(military())+' or Coordinates':'Coordinates')+' instead.',
+    ...(military()?{confirm:'Use '+gridName(military()),alt:'Use Coordinates'}:{confirm:'Use Coordinates'})});
    if(!answer||pending!==commit){pending=null;return false;}
    const before=snapshot();
-   system=answer==='alt'?'wgs84':'mgrs';preferred=system;written=null;pending=null;commit();
+   system=answer==='alt'||!military()?'wgs84':military();preferred=isGlobal(system)?'mgrs':system;written=null;pending=null;commit();
    // The grid change and the point that forced it are one step to undo.
    undo[undo.length-1]=before;
    return true;
@@ -432,14 +438,15 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   if(points.length)remember();
   // Remember a global grid picked where a country grid would serve, per country.
   const center=map&&map.getCenter(),home=points.length?homeGrid(points):center?localAt(center.lat,center.lng):null;
-  const known=home&&choices[home]===next;
-  if(home){if(next===home)delete choices[home];else if(next==='mgrs')choices[home]=next;}
+  if(home){if(next===home)delete choices[home];else if(isGlobal(next))choices[home]='mgrs';}
   // Coordinates picked by hand is a standing answer, not a local one: it drops the
   // countries where Global MGRS was remembered, so entering one of them again does not
   // quietly overrule the more recent choice. Picking MGRS there again records it again.
   if(next==='wgs84')for(const id of Object.keys(choices))if(choices[id]!=='wgs84')delete choices[id];
-  system=next;preferred=isCountry(system)?null:system;written=null;
-  if(home&&next==='mgrs'&&!known&&gridChoiceAlert)ask(gridChoiceAlert(home,next)).then(answer=>{if(answer==='alt'){$('fieldFormat').value=home;$('fieldFormat').onchange();}});
+  system=next;preferred=isCountry(system)?null:isGlobal(system)?'mgrs':system;written=null;
+  // Picking a military grid by hand where every point sits in a country with its own
+  // grid always asks, whichever format Settings uses.
+  if(home&&isGlobal(next)&&gridChoiceAlert)ask(gridChoiceAlert(home,next)).then(answer=>{if(answer==='alt'){$('fieldFormat').value=home;$('fieldFormat').onchange();}});
   const region=MapSupport.regions.find(r=>r.id===system);
   // Choosing a country grid also navigates there; Auto-Zoom returns to the points.
   if(map&&region)map.setView([region.lat,region.lon],region.zoom,{animate:false});
@@ -478,7 +485,12 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   // Opening the map always shows every point collected.
   gridChoice.sync();
   if(["mgrs","globalutm"].includes(system))system=globalFormat();
+  if(!usable(system)){
+   const home=points.length?homeGrid(points):null;
+   system=home&&usable(home)&&points.every(p=>fits(home,p))?home:military()&&points.every(p=>p.lat>=-80&&p.lat<=84)?military():'wgs84';
+   written=null;pointFits=null;save();
+  }
   if(!map)init();else if(points.length)fit();
-  written=null;render();target.update();requestAnimationFrame(()=>{map.invalidateSize({pan:false});grid.refresh();});},close(){gps?.clear();},getPoints:()=>points.map(p=>({...p}))};
+  written=null;render();offerGrids();target.update();requestAnimationFrame(()=>{map.invalidateSize({pan:false});grid.refresh();});},close(){gps?.clear();},getPoints:()=>points.map(p=>({...p}))};
 };
 })(globalThis);
