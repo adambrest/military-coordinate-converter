@@ -2,7 +2,7 @@
 (function(root){
  'use strict';
  // The PNG keeps the shape of the map it came from, so a square map gives a square
- // image. A small map is enlarged towards Full HD to pull in finer tiles; a map already
+ // image. A small map is enlarged toward Full HD to pull in finer tiles; a map already
  // larger than that is left at its own size rather than shrunk, because an export
  // coarser than the screen it was taken from is worse than a screenshot, and a phone
  // held in portrait is exactly the case that would have lost.

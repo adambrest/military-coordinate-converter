@@ -59,11 +59,11 @@ await page.check('#fieldGrid');
 // Grid numbers sit on the edges of the view, not inside the tiles.
 const edgeLabels=()=>page.evaluate(()=>[...document.querySelectorAll('#fieldMap .grid-label-edge:not(.off)')].map(el=>el.textContent));
 await page.waitForFunction(()=>[...document.querySelectorAll('#fieldMap .grid-label-edge:not(.off)')].some(el=>/^\d\d$/.test(el.textContent)),{},{timeout:15000}).catch(()=>{throw new Error('kilometer labels rendered');});
-// Coordinates read in degrees, so their grid is meridians and parallels, not kilometres.
+// Coordinates read in degrees, so their grid is meridians and parallels, not kilometers.
 await pickGrid('wgs84');
 await page.waitForFunction(()=>[...document.querySelectorAll('#fieldMap .coordinate-grid-tile')].some(el=>el.dataset.system==='wgs84')&&[...document.querySelectorAll('#fieldMap .grid-label-edge:not(.off)')].some(el=>el.textContent.includes('°')),{},{timeout:15000}).catch(()=>{throw new Error('latitude/longitude labels rendered');});
 await pickGrid('mgrs');
-await page.waitForFunction(()=>[...document.querySelectorAll('#fieldMap .coordinate-grid-tile')].some(el=>el.dataset.system==='mgrs')&&[...document.querySelectorAll('#fieldMap .grid-label-edge:not(.off)')].every(el=>!el.textContent.includes('°')),{},{timeout:15000}).catch(()=>{throw new Error('kilometre labels returned');});
+await page.waitForFunction(()=>[...document.querySelectorAll('#fieldMap .coordinate-grid-tile')].some(el=>el.dataset.system==='mgrs')&&[...document.querySelectorAll('#fieldMap .grid-label-edge:not(.off)')].every(el=>!el.textContent.includes('°')),{},{timeout:15000}).catch(()=>{throw new Error('kilometer labels returned');});
 // A grid chosen by hand is kept, and once a point is down the grid is fixed.
 await page.click('#fieldAdd');
 assert.equal(await page.locator('#fieldFormat').inputValue(),'mgrs');

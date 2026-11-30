@@ -1,11 +1,11 @@
 /* A geographic grid. Lines are drawn into Leaflet tiles, so dragging and animated
    zoom move them with the map. Numbers sit on the top and left edges of the view,
    where a reader looks for them, and are placed again on every frame of a drag so
-   they slide with their lines instead of catching up afterwards. */
+   they slide with their lines instead of catching up afterward. */
 (function(root){
  'use strict';
- // Kilometre lines (two leading figures) are the most a reference written to 10 m
- // needs. 100 m lines only earn their place when references are written to the metre
+ // Kilometer lines (two leading figures) are the most a reference written to 10 m
+ // needs. 100 m lines only earn their place when references are written to the meter
  // (5+5 digits, or five decimal places of a degree); the caller says which applies.
  const STEPS_DEG=[.01,.001];
  const STEPS_M=[1000,100];
@@ -15,9 +15,9 @@
  const CHAR_PX=6.7,CHIP_PAD=8,CHIP_HEIGHT=15,LABEL_GAP=14,MINOR_PX=22;
  const chipWidth=chars=>chars*CHAR_PX+CHIP_PAD;
  const fits=(spacing,chars)=>spacing>=Math.max(chipWidth(chars),CHIP_HEIGHT)+LABEL_GAP;
- const metresPerPixel=(lat,z)=>156543.03392*Math.cos(lat*Math.PI/180)/2**z;
+ const metersPerPixel=(lat,z)=>156543.03392*Math.cos(lat*Math.PI/180)/2**z;
  function metricSteps(lat,z,fine=false){
-  const mpp=metresPerPixel(lat,z),steps=fine?STEPS_M:[1000];
+  const mpp=metersPerPixel(lat,z),steps=fine?STEPS_M:[1000];
   const major=[...steps].reverse().find(s=>fits(s/mpp,s<1000?3:2));
   if(!major)return null;
   const minor=fine?major/10:0;
@@ -28,7 +28,7 @@
   const pxPerDegree=2**z*256/360/Math.cos(lat*Math.PI/180),steps=fine?STEPS_DEG:[.01];
   return [...steps].reverse().find(d=>fits(d*pxPerDegree,degreeChars(d)))||null;
  }
- // Two figures name a kilometre line, as on a paper map; a 100 m line takes a third.
+ // Two figures name a kilometer line, as on a paper map; a 100 m line takes a third.
  const gridLabel=(v,step)=>step<1000
   ?String(((Math.round(v/100))%1000+1000)%1000).padStart(3,'0')
   :String(((Math.round(v/1000))%100+100)%100).padStart(2,'0');
@@ -71,8 +71,8 @@
       const n0=Math.floor(Math.min(...ns)/spacing)*spacing,n1=Math.ceil(Math.max(...ns)/spacing)*spacing;
       if((e1-e0+n1-n0)/spacing>240)return tile;
       const line=(value,vertical)=>{
-       // Kilometre lines stay the strongest whenever they show; finer labelled lines
-       // sit a step below them, and unlabelled ones below that.
+       // Kilometer lines stay the strongest whenever they show; finer labeled lines
+       // sit a step below them, and unlabeled ones below that.
        const weight=value%Math.max(1000,steps.major)===0?2:value%steps.major===0?1:0;
        let points=[];const flush=()=>{if(points.length>1)lines.push({points,weight});points=[];};
        for(let i=0;i<=16;i++){
@@ -85,7 +85,7 @@
       for(let n=n0;n<=n1;n+=spacing)line(n,false);
      }catch(_){return tile;}
     }
-    // Fine lines first, so a major line always draws cleanly over its neighbours.
+    // Fine lines first, so a major line always draws cleanly over its neighbors.
     lines.sort((a,b)=>a.weight-b.weight);
     for(const line of lines){
      const pts=line.points.map(pixel);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));

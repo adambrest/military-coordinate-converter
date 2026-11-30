@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const context=vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../map-export.js'),'utf8'),context);
-test('a PNG keeps the shape of its map, grows towards Full HD and is never shrunk',()=>{
+test('a PNG keeps the shape of its map, grows toward Full HD and is never shrunk',()=>{
  const cases=[
   // [container, expected] — a square map stays square, only smaller.
   [[1920,1080],[1920,1080]],

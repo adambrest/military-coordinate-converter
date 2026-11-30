@@ -4,7 +4,7 @@
   root.createPointPicker=function({preview,onConfirm,onViewChange,projection,contains,capture,retract,fine,history}){
     const $=id=>document.getElementById(id),overlay=$("pointOverlay");
     const STREET_ZOOM=7;
-    let imageExport,fullScreen,gps,route,picks=0,redos=0,pointLabels,map,countries,labels,markers,streets,topo,satellite,options={},returnFocus,frame,stableCenter,limitCenter,pointAutoZoom,grid,target;
+    let tapTip,imageExport,fullScreen,gps,route,picks=0,redos=0,pointLabels,map,countries,labels,markers,streets,topo,satellite,options={},returnFocus,frame,stableCenter,limitCenter,pointAutoZoom,grid,target;
     // Beyond the imagery a provider actually holds for an area the tiles are only
     // enlarged, so stopping there keeps the crosshair from implying detail that
     // is not in the picture.
@@ -145,8 +145,10 @@
       map.on("moveend zoomend",()=>{const p=map.getCenter();stableCenter={lat:p.lat,lng:p.lng};checkCoverage();layers();update();});
       target=MapSupport.pointTarget(map,{tapMode:()=>$('pointTap').checked,onChange:update});
       grid=root.createCoordinateGrid?.(map,{system:()=>options.presetId==='auto'?'mgrs':options.presetId||'mgrs',projection,contains,enabled:()=>$('pointGrid').checked,fine});
+      tapTip=MapSupport.tapTip(map,{toggle:$('pointTap')});
       cancelTap=MapSupport.pointGestures(map,{onTap:p=>{
-        if(!$('pointTap').checked||options.readOnly||busy)return;
+        if(options.readOnly||busy)return;
+        if(!$('pointTap').checked){tapTip.tap();return;}
         target.clicked(p);
         const saved=capture?.(),before=options;
         confirm(true,{lat:p.lat,lon:MapSupport.longitude(p.lng)});
@@ -183,7 +185,7 @@
       if(root.ResizeObserver)new ResizeObserver(()=>requestAnimationFrame(resize)).observe($("pointMap"));else root.addEventListener("resize",resize);
     }
     function close(){
-      fullScreen?.exit();gps?.clear();
+      fullScreen?.exit();gps?.clear();tapTip?.hide();
       if(map&&!options.readOnly)onViewChange?.({...center(),zoom:map.getZoom(),layer:mode,presetId:options.presetId});
       cancelTap?.();clearTimeout(coverageTimer);coverageToken++;coverageKey="";map?.stop();overlay.classList.remove("open","viewing");cancelAnimationFrame(frame);
       for(const [el,inert] of background)el.inert=inert;

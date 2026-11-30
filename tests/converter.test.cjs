@@ -353,7 +353,7 @@ test('every visible country square is selectable and selection uses exactly its 
     for(const layer of layers){
       layer.fire('click',{originalEvent:new a.w.MouseEvent('click')});
       assert.equal(a.$('#aoApply').disabled,!!layer.options.aoCandidate.invalid);assert.equal(a.$('#aoWarning').hidden,!layer.options.aoCandidate.invalid);
-      // Two shapes carry the selection colour now: the 100 km square (weight 3) and,
+      // Two shapes carry the selection color now: the 100 km square (weight 3) and,
       // inside it, the cell the entered digits actually name (weight 2).
       const highlighted=[];a.w.testMap.eachLayer(l=>{if(l.options?.color==='#7c3aed'&&l.getLatLngs&&l.options.weight===3)highlighted.push(l);});
       assert.equal(highlighted.length,1);assert.equal(JSON.stringify(highlighted[0].getLatLngs()),JSON.stringify(layer.getLatLngs()));
@@ -610,9 +610,9 @@ test('the point map never snaps to a region and has no separate jump menu',async
   map.setView([14.02,99.3],6,{animate:false});assert.equal(map.getCenter().lng,99.3);
   // Releasing a drag beside a landmark must leave the camera where the hand left it.
   map.fire('dragstart');map.setView([14.01,99.28],6,{animate:false});
-  assert.ok(Math.abs(map.getCenter().lng-99.28)<0.03,'the map pulled itself towards a region');
+  assert.ok(Math.abs(map.getCenter().lng-99.28)<0.03,'the map pulled itself toward a region');
   map.fire('dragstart');map.setView([14.03,99.31],6,{animate:false,reset:true});
-  assert.ok(Math.abs(map.getCenter().lng-99.31)<0.03,'the map pulled itself towards a region');
+  assert.ok(Math.abs(map.getCenter().lng-99.31)<0.03,'the map pulled itself toward a region');
   map.fire('dragstart');map.setView([1.351,103.821],15,{animate:false});assert.equal(map.getCenter().lng,103.821);
   assert.equal(a.$('#pointRegion'),null,'region navigation uses input/output presets');
   assert.equal(map.getMinZoom(),1);map.setZoom(22,{animate:false});assert.equal(map.getZoom(),19);a.dom.window.close();
@@ -690,7 +690,7 @@ test('regional point map constrains navigation and global reopening restores wor
   a.$('#pointConfirm').click();assert.ok(Math.abs(a.state().points[0].lon-103.82)<.0001);a.dom.window.close();
 });
 
-test('double tap zooms towards its screen location without a delayed first-tap pan',async()=>{
+test('double tap zooms toward its screen location without a delayed first-tap pan',async()=>{
   const a=app(undefined,true);a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));const map=a.w.pointTestMap;
   map.setView([1.35,103.82],12,{animate:false,reset:true});const screen=a.w.L.point(600,180),target=map.containerPointToLatLng(screen),before=map.getCenter();
   map.fire('click',{latlng:target,containerPoint:screen});map.fire('dblclick',{latlng:target,containerPoint:screen,originalEvent:{}});
@@ -1459,7 +1459,7 @@ test('a typed lone comma is converted and the reading named',()=>{
 test('a pasted batch keeps its lone commas as far as the parser',()=>{
   const a=app(undefined,false,false);
   a.change('#fromSys','wgs84');
-  // Tokenising on the comma would leave "1 35" and the question would never be asked.
+  // Tokenizing on the comma would leave "1 35" and the question would never be asked.
   a.paste('1,35\n2,36');
   assert.match(a.$('#detect').textContent,/Comma read as a separator/,
     'the note was lost between the splitter and the parser: '+JSON.stringify(a.$('#detect').textContent));
@@ -1910,7 +1910,7 @@ test('auto-detect reads links and prefixless grid references from one paste',asy
     return {ok:true,json:async()=>({url:`https://maps.google.com/?q=${lat},${lon}`})};
   };
   try{
-    // Each point is a labelled link with its grid reference on the next line.
+    // Each point is a labeled link with its grid reference on the next line.
     a.paste(['MLP1 https://maps.app.goo.gl/one','3136 5148','MLP2 https://maps.app.goo.gl/two','3131 5067'].join('\n'));
     await a.settleLinks();
     assert.equal(a.$('#badPair').hidden,true,'nothing in this paste should be rejected: '+a.$('#badPair').textContent);
@@ -2079,9 +2079,9 @@ test('only actual active input setting changes require conversion again',async()
 });
 
 /* ---- v2 reference areas ---- */
-test('the app reports version 3.17.2',()=>{
+test('the app reports version 3.17.3',()=>{
   const a=app();
-  try{assert.equal(a.$('#appVersion').textContent,'v3.17.2');assert.match(read('version.js'),/APP_VERSION = "3\.17\.2"/);
+  try{assert.equal(a.$('#appVersion').textContent,'v3.17.3');assert.match(read('version.js'),/APP_VERSION = "3\.17\.3"/);
     const logo=a.$('header h1 .logo');assert.ok(logo,'the header shows the app icon');assert.equal(logo.getAttribute('src'),'icons/logo-64.png');assert.equal(logo.getAttribute('alt'),'');}
   finally{a.dom.window.close();}
 });
@@ -2481,12 +2481,12 @@ test('a half-typed run of digits is never split, whatever the preset',()=>{
   const A=a.$('#fromRows .a');A.value='1212';A.dispatchEvent(new a.w.Event('input',{bubbles:true}));a.$('#convertBtn').click();
   assert.equal(a.$('#fromRows .a').value,'1212');assert.equal(a.$('#fromRows .b').value,'');a.dom.window.close();
 });
-test('topo recolour lifts building fill and keeps lettering, paper and relief',()=>{
+test('topo recolor lifts building fill and keeps lettering, paper and relief',()=>{
   const a=app();
   // Building fill, lettering, paper, hillshade, road.
   const d=new Uint8ClampedArray([85,85,85,255, 0,0,0,255, 255,255,255,255, 200,200,200,255, 245,151,41,255]);
   a.w.MapSupport.softenTopo(d);
-  assert.ok(d[0]>190,'buildings become a soft grey');
+  assert.ok(d[0]>190,'buildings become a soft gray');
   assert.deepEqual([...d.slice(4,7)],[0,0,0],'lettering stays black');
   assert.deepEqual([...d.slice(8,11)],[255,255,255],'paper stays white');
   assert.ok(Math.abs(d[12]-200)<8,'hillshade keeps its tone');
@@ -2502,7 +2502,7 @@ test('grid appears at 1 km scale and refines to 100 m closest in',()=>{
   assert.equal(steps(18),'{"major":1000,"minor":0}','10 m references never get 100 m lines');
   assert.equal(steps(16,true),'{"major":1000,"minor":100}','5+5 references do');
   assert.equal(steps(18,true),'{"major":100,"minor":0}');
-  assert.equal(degreeStep(0,13),null,'degree lines wait until they are about a kilometre apart');
+  assert.equal(degreeStep(0,13),null,'degree lines wait until they are about a kilometer apart');
   assert.equal(degreeStep(0,18),.01,'0.01 degrees at most without five decimal places');
   assert.equal(degreeStep(0,18,true),.001);
 });
@@ -2589,13 +2589,13 @@ test('a global grid chosen in a country is kept there from then on, across paste
     a.change('#toSys','sg');a.$('#clearAll').click();a.paste('1.34,103.84');assert.equal(a.state().to,'sg','choosing the country grid again restores auto-picking');
   }finally{a.dom.window.close();}
 });
-test('new input greys the results as out of date until Convert or Enter',()=>{
+test('new input grays the results as out of date until Convert or Enter',()=>{
   const a=app();
   try{
     a.paste('1.35,103.82');assert.equal(a.$('#copyBtn').disabled,false);
     const first=a.$('#toRows .a').value;
     a.$('#addRow').click();a.paste('1.36,103.83',1,{convert:false});
-    assert.equal(a.$('#toRows').closest('.tbl').classList.contains('stale'),true,'the old results are greyed');
+    assert.equal(a.$('#toRows').closest('.tbl').classList.contains('stale'),true,'the old results are grayed');
     assert.equal(a.$('#toStale').hidden,false);
     assert.equal(a.$('#toRows .a').value,first,'the old results stay in place');
     for(const id of ['#mapsBtn','#viewBtn','#gpxBtn','#copyBtn'])assert.equal(a.$(id).disabled,true,id+' cannot send out-of-date results');

@@ -50,7 +50,7 @@ const server=http.createServer((req,res)=>{
      const event=new Event('paste',{bubbles:true,cancelable:true});
      Object.defineProperty(event,'clipboardData',{value:{getData:()=>text}});el.dispatchEvent(event);
     },text);
-    // Pasted input waits, greyed, for Convert.
+    // Pasted input waits, grayed, for Convert.
     await page.locator('#convertBtn').click();
     const points=await page.evaluate(()=>JSON.parse(localStorage.getItem('mgrconv-v1')).points);
     assert.equal(points.length,3);assert.ok(Math.abs(points[1].lat-1.3848414)<.000001);

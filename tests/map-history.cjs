@@ -15,10 +15,10 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.fm);
  const at=(m,lat,lon,z=15)=>page.evaluate(([m,lat,lon,z])=>{window[m].setView([lat,lon],z,{animate:false});},[m,lat,lon,z]);
- const centre=m=>page.evaluate(m=>{const c=window[m].getCenter();return [c.lat,c.lng];},m);
+ const center=m=>page.evaluate(m=>{const c=window[m].getCenter();return [c.lat,c.lng];},m);
  const near=(a,b)=>Math.abs(a[0]-b[0])<1e-4&&Math.abs(a[1]-b[1])<1e-4;
  const settle=()=>page.waitForTimeout(400);
- // ---- Point Picker: undo and redo on the map, recentring the crosshair ----
+ // ---- Point Picker: undo and redo on the map, recentering the crosshair ----
  await at('fm',1.35,103.82);await page.click('#fieldAdd');
  await at('fm',1.36,103.83);await page.click('#fieldAdd');
  await at('fm',1.37,103.84);
@@ -26,14 +26,14 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  const undoBtn='#fieldUndo',redoBtn='#fieldRedo';
  await page.click(undoBtn);await settle();
  assert.equal(await page.locator('#fieldPoints .trow:not(.blank)').count(),1);
- assert.ok(near(await centre('fm'),[1.35,103.82]),'undo puts the crosshair back on the last point listed');
+ assert.ok(near(await center('fm'),[1.35,103.82]),'undo puts the crosshair back on the last point listed');
  await page.click(redoBtn);await settle();
  assert.equal(await page.locator('#fieldPoints .trow:not(.blank)').count(),2);
- assert.ok(near(await centre('fm'),[1.36,103.83]),'redo goes to the point restored');
+ assert.ok(near(await center('fm'),[1.36,103.83]),'redo goes to the point restored');
  assert.equal(await page.locator(redoBtn).isDisabled(),true);
  // Tap to add leaves the view alone.
  await page.check('#fieldTap');await at('fm',1.30,103.80);await page.click(undoBtn);await settle();
- assert.ok(near(await centre('fm'),[1.30,103.80]),'tap mode does not move the map');
+ assert.ok(near(await center('fm'),[1.30,103.80]),'tap mode does not move the map');
  await page.click(redoBtn);await page.uncheck('#fieldTap');
  // ---- point names never overlap ----
  await page.click('#fieldClear');
@@ -59,13 +59,13 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  assert.equal(await joined(),1,'the route is drawn between picks');
  assert.equal(await page.evaluate(()=>!!document.getElementById('measureRoute').closest('.side').querySelector('#fromRows')),true,'the route tick box sits on the From side');
  await page.focus('#pointMap');await page.keyboard.press('Control+z');await settle();
- assert.match(await page.locator('#pointCount').textContent(),/^1 /);assert.ok(near(await centre('pm'),[1.35,103.82]));
+ assert.match(await page.locator('#pointCount').textContent(),/^1 /);assert.ok(near(await center('pm'),[1.35,103.82]));
  await page.focus('#pointMap');await page.keyboard.press('Control+Shift+z');await settle();
- assert.match(await page.locator('#pointCount').textContent(),/^2 /);assert.ok(near(await centre('pm'),[1.36,103.83]));
+ assert.match(await page.locator('#pointCount').textContent(),/^2 /);assert.ok(near(await center('pm'),[1.36,103.83]));
  await page.focus('#pointMap');await page.keyboard.press('Control+z');await page.focus('#pointMap');await page.keyboard.press('Control+z');await settle();
  assert.match(await page.locator('#pointCount').textContent(),/^0 /);
  assert.equal(await page.locator('#pointMap .map-history').count(),0,'the converter map carries no history control either');
- assert.deepEqual(errors,[]);console.log(`${mobile?'Mobile WebKit':'Desktop Chromium'}: map undo/redo with recentring, non-overlapping and togglable point labels, converter map history passed`);
+ assert.deepEqual(errors,[]);console.log(`${mobile?'Mobile WebKit':'Desktop Chromium'}: map undo/redo with recentering, non-overlapping and togglable point labels, converter map history passed`);
  }finally{await browser.close();}
 }
 }finally{server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

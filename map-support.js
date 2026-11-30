@@ -124,6 +124,78 @@
   // until the reader zooms in. The choice to show names at all is shared by both maps.
   const LABELS_KEY="map-point-labels-v1";
   function labelsWanted(){try{return localStorage.getItem(LABELS_KEY)!=="off";}catch(_){return true;}}
+  // Every map with a Labels switch follows one setting, so turning it on or off in one
+  // place (or the app doing so) shows on the other map too, without a reload.
+  const labelMaps=new Set();
+  function setLabels(on){try{localStorage.setItem(LABELS_KEY,on?"on":"off");}catch(_){}for(const follow of labelMaps)follow(on);}
+  // Settings the app turns on when what the reader is doing calls for them. Turning
+  // one back off afterward is an answer, so that rule stays quiet for the rest of the
+  // session (this tab). Kept in memory as well, for when storage is refused.
+  const AUTO_KEY="map-auto-settings-v1";
+  let autoState;
+  function autoRules(){
+    if(!autoState){try{autoState=JSON.parse(sessionStorage.getItem(AUTO_KEY))||{};}catch(_){autoState={};}}
+    return autoState;
+  }
+  function autoSetting(name){
+    const save=()=>{try{sessionStorage.setItem(AUTO_KEY,JSON.stringify(autoState));}catch(_){}};
+    return {
+      allowed:()=>!autoRules()[name]?.declined,
+      // True when the app may turn the setting on; records that it did.
+      fire(){const s=autoRules();if(s[name]?.declined)return false;s[name]={fired:true};save();return true;},
+      // The reader turned it off. Only an answer to a setting the app turned on.
+      turnedOff(){const s=autoRules();if(s[name]?.fired){s[name]={declined:true};save();}}
+    };
+  }
+  const labelsRule=autoSetting("labels");
+  // A point was given a name: with labels off it would not show, so turn them on.
+  function pointNamed(){
+    if(labelsWanted()||!labelsRule.allowed())return false;
+    labelsRule.fire();setLabels(true);return true;
+  }
+  // A click on the map does nothing while the crosshair is in use, so a few clicks in a
+  // row usually mean someone expects a click to add a point. Tap to add is offered in a
+  // small corner note that closes by itself, at most once a session across both maps.
+  const TAP_TIP_KEY="map-tap-tip-v1";let tapTipShown=false;
+  function tapTip(map,{toggle}){
+    let times=[],control=null,timer;
+    const shown=()=>{try{return tapTipShown||sessionStorage.getItem(TAP_TIP_KEY)==="1";}catch(_){return tapTipShown;}};
+    function hide(){clearTimeout(timer);control?.remove();control=null;}
+    function show(){
+      tapTipShown=true;try{sessionStorage.setItem(TAP_TIP_KEY,"1");}catch(_){}
+      control=L.control({position:"topright"});
+      control.onAdd=()=>{
+        const box=L.DomUtil.create("div","map-tap-tip");box.setAttribute("role","status");
+        L.DomUtil.create("span","",box).textContent="Add points by tapping the map?";
+        const yes=L.DomUtil.create("button","map-tap-tip-yes",box);yes.type="button";yes.textContent="Turn on Tap to add";
+        const no=L.DomUtil.create("button","map-tap-tip-close",box);no.type="button";no.textContent="×";no.setAttribute("aria-label","Dismiss");
+        L.DomEvent.disableClickPropagation(box);
+        yes.addEventListener("click",()=>{hide();toggle.checked=true;toggle.dispatchEvent(new Event("change",{bubbles:true}));});
+        no.addEventListener("click",hide);
+        return box;
+      };
+      control.addTo(map);timer=setTimeout(hide,9000);
+    }
+    toggle.addEventListener("change",()=>{if(toggle.checked)hide();});
+    return {
+      // A click on the map while Tap to add is off.
+      tap(){
+        if(control||shown())return;
+        const now=Date.now();times=times.filter(t=>now-t<10000);times.push(now);
+        if(times.length>=3){times=[];show();}
+      },
+      hide
+    };
+  }
+  // Points added one after another quickly (3 in 5 seconds) read as a route being
+  // traced. A retracted add (a double tap that became a zoom) does not count.
+  function quickAdds(count=3,within=5000){
+    let times=[];
+    return {
+      add(){const now=Date.now();times=times.filter(t=>now-t<within);times.push(now);return times.length>=count;},
+      retract(){times.pop();}
+    };
+  }
   const PLACES=[["top",[0,-5]],["right",[6,0]],["left",[-6,0]],["bottom",[0,5]],["top",[14,-5]],["top",[-14,-5]],["bottom",[14,5]],["bottom",[-14,5]]];
   function labelLayout(map,{toggle}={}){
     let on=labelsWanted(),frame=0;
@@ -169,7 +241,8 @@
     map.on("zoomend moveend resize layeradd",run);
     if(toggle){
       toggle.checked=on;
-      toggle.addEventListener("change",()=>{on=toggle.checked;try{localStorage.setItem(LABELS_KEY,on?"on":"off");}catch(_){}layout();});
+      labelMaps.add(next=>{on=next;toggle.checked=next;layout();});
+      toggle.addEventListener("change",()=>{if(!toggle.checked)labelsRule.turnedOff();setLabels(toggle.checked);});
     }
     return {run,visible:()=>on};
   }
@@ -227,7 +300,7 @@
   // Safari can label touch-generated clicks as mouse clicks, so detect taps
   // from touch events directly. Mouse double-click stays a separate path.
   function pointGestures(map,{onTap}={}){
-    // Only double-click/tap zooms toward the pointer. Wheel and +/- keep the centre.
+    // Only double-click/tap zooms toward the pointer. Wheel and +/- keep the center.
     map.options.scrollWheelZoom='center';
     let first=null,active=null,lastTouch=0;
     const container=map.getContainer(),reset=()=>{first=null;active=null;};
@@ -351,11 +424,11 @@
   const basemapIds=Object.keys(BASEMAPS);
   // An unknown or dropped id falls back to the default rather than leaving a blank map.
   function basemapId(value){return BASEMAPS[value]?value:DEFAULT_BASEMAP;}
-  // OpenTopoMap fills every building with one flat dark grey and draws its roads in
+  // OpenTopoMap fills every building with one flat dark gray and draws its roads in
   // full orange, which is what makes a town shout over the ground around it. Its
-  // lettering is pure black on a white halo and its hillshade is pale grey, so a
+  // lettering is pure black on a white halo and its hillshade is pale gray, so a
   // tone curve that only touches the band between them lifts buildings (#2b2b2b to
-  // #555) to a soft grey with a darker edge and leaves names and relief alone.
+  // #555) to a soft gray with a darker edge and leaves names and relief alone.
   const TOPO_TONE=(()=>{
     const table=new Uint8ClampedArray(256),knots=[[0,0],[26,26],[40,196],[108,214],[136,140],[255,255]];
     for(let v=0,i=1;v<256;v++){
@@ -368,7 +441,7 @@
     for(let i=0;i<data.length;i+=4){
       const r=data[i],g=data[i+1],b=data[i+2],hi=Math.max(r,g,b);
       if(hi-Math.min(r,g,b)<14){const d=TOPO_TONE[hi]-hi;data[i]=r+d;data[i+1]=g+d;data[i+2]=b+d;continue;}
-      // Colour keeps its meaning (water, forest, road class) at a lower volume.
+      // Color keeps its meaning (water, forest, road class) at a lower volume.
       const l=.299*r+.587*g+.114*b;
       for(let c=0;c<3;c++){const v=l+(data[i+c]-l)*.88;data[i+c]=v+(255-v)*.04;}
     }
@@ -558,7 +631,7 @@
   function saveImage(map,options){return root.createMapSnapshot(map,options);}
   // Far enough out, a street map is a whole country's worth of roads and names on a
   // screen where none of it can be acted on. The bundled outlines say where you are
-  // with none of the clutter and ask nothing of the network. Cool greys and a soft
+  // with none of the clutter and ask nothing of the network. Cool grays and a soft
   // water blue keep it readable without competing with the points drawn on top.
   const BROAD = {
     water:"#d9e2e8", land:"#eceeec", border:"#9fb0bb", coast:"#8da0ad", label:"#4c5a64"
@@ -615,5 +688,5 @@
       colors:BROAD
     };
   }
-  root.MapSupport={regions,approximateLocation,tileUrls,prefetchTiles,marker,context,limitCenter,longitude,worlds,repeatGeometry,squareZoom,pointGestures,pointTarget,imageryZoom,trainingArea,DEFAULT_BASEMAP,basemapIds,basemapId,basemap,locate,fullscreen,saveImage,mapButton,autoZoom,clampLatitude,broadView,softenTopo,seamless,labelLayout,gridToggle};
+  root.MapSupport={regions,approximateLocation,tileUrls,prefetchTiles,marker,context,limitCenter,longitude,worlds,repeatGeometry,squareZoom,pointGestures,pointTarget,imageryZoom,trainingArea,DEFAULT_BASEMAP,basemapIds,basemapId,basemap,locate,fullscreen,saveImage,mapButton,autoZoom,clampLatitude,broadView,softenTopo,seamless,labelLayout,gridToggle,labelsWanted,pointNamed,autoSetting,quickAdds,tapTip};
 })(globalThis);

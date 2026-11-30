@@ -79,3 +79,12 @@ body:has(.map-fullscreen-active) .field-map-panel,body:has(.map-fullscreen-activ
 .point-focus::after{animation-delay:.2s}
 @keyframes point-focus{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.25);opacity:0}}
 @media (prefers-reduced-motion:reduce){.point-focus::before{animation:none;opacity:1;transform:scale(.7)}.point-focus::after{display:none}}
+
+/* The Tap to add suggestion: a small corner note, never in the way of the crosshair. */
+.map-tap-tip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;max-width:250px;padding:7px 6px 7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);box-shadow:0 4px 14px rgba(2,6,23,.18);font:500 12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;animation:tap-tip-in .2s ease-out}
+.map-tap-tip span{flex:1 1 140px}
+.map-tap-tip button{border:0;border-radius:7px;font:inherit;cursor:pointer}
+.map-tap-tip-yes{background:var(--accent);color:#fff;font-weight:600;padding:5px 9px}
+.map-tap-tip-close{background:transparent;color:var(--muted);font-size:17px;line-height:1;padding:2px 6px}
+@keyframes tap-tip-in{from{opacity:0;transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.map-tap-tip{animation:none}}

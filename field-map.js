@@ -1,7 +1,7 @@
 /* Independent map-first point collection. Uses the existing local coordinate engine. */
 (function(root){
 'use strict';
-root.createFieldMap=function({formatter,projection,presets,onConvert,helper,countryPresets=[],presetName=id=>id,localGrid=()=>null,presetHolds=()=>true,homeGrid=()=>null,otherGridNotice=()=>'',fineGrid=()=>false,readInput=async()=>[],ask=async()=>false,gridChoiceAlert=null,boundary=()=>null,onMaps=()=>{},globalFormat=()=> 'mgrs',setGlobalFormat=()=>{},convertLabel=()=>'Send to converter'}){
+root.createFieldMap=function({formatter,projection,presets,onConvert,helper,countryPresets=[],presetName=id=>id,localGrid=()=>null,presetHolds=()=>true,homeGrid=()=>null,otherGridNotice=()=>'',fineGrid=()=>false,readInput=async()=>[],ask=async()=>false,gridChoiceAlert=null,boundary=()=>null,onMaps=()=>{},globalFormat=()=> 'mgrs',setGlobalFormat=()=>{},convertLabel=()=>'Send to converter',toast=null}){
  const $=id=>document.getElementById(id),key='mike-golf-romeo-field-v1';
  // `preferred` is a global grid someone chose by hand; `area` is the country grid the
  // view was last over, so a grid only changes on the way into or out of a country.
@@ -28,8 +28,8 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   $('fieldDistance').textContent=connected?RouteTools.summary(points):'';
   // A global grid picked by hand where a country grid would serve is kept, and said
   // in the converter's words. Before any point, the ground under the crosshair decides.
-  const centre=map&&map.getCenter();
-  const home=points.length?homeGrid(points):centre?localAt(centre.lat,centre.lng):null;
+  const center=map&&map.getCenter();
+  const home=points.length?homeGrid(points):center?localAt(center.lat,center.lng):null;
   const notes=[writer().notice,home&&system==='mgrs'&&home!==system?otherGridNotice(home,system):''].filter(Boolean);
   $('fieldAreaNote').textContent=notes.join(' ');
   $('fieldAreaNote').hidden=!notes.length;
@@ -63,7 +63,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
     return cell;
    });
    const input=document.createElement('input');input.className='cell nm';input.value=p?.name||'';input.placeholder='Optional';input.setAttribute('aria-label','Point '+(i+1)+' name');
-   if(p)input.addEventListener('change',()=>{remember();p.name=input.value;save();draw();});
+   if(p)input.addEventListener('change',()=>{remember();p.name=input.value;save();draw();if(input.value.trim())named();});
    // A finished row is read like a paste of it, so it may be typed in any format too.
    // It is finished when focus leaves the row, or on Enter, never between its cells.
    const commit=()=>{
@@ -85,7 +85,9 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
    const remove=document.createElement('button');remove.className='del';remove.textContent='×';remove.setAttribute('aria-label',p?'Remove point '+(i+1):'Remove row');
    remove.onclick=p?()=>{remember();if(p.breakBefore&&points[i+1])points[i+1].breakBefore=true;points.splice(i,1);refresh();}:()=>{drafts=Math.max(0,drafts-1);render();};
    // Clicking a listed point shows it on the map; the remove button and a drag do not.
-   if(p)li.addEventListener('click',e=>{if(dragged||e.target.closest('.del'))return;focusPoint(p,i);});
+   // A first click into a text cell is editing, so the page stays put; the number, or
+   // a second click on the row, also scrolls the map into view when it is off screen.
+   if(p)li.addEventListener('click',e=>{if(dragged||e.target.closest('.del'))return;focusPoint(p,i,!e.target.matches('input:not([readonly])'));});
    li.append(number,...cells,input,remove);list.append(li);
   });
   if(points.length>300){const li=document.createElement('li');li.className='trow';li.textContent=`Showing first 300 of ${points.length} points. All points are included in distance, copy and GPX.`;list.append(li);}
@@ -116,12 +118,12 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  let pointFits=null;
  function offerGrids(){
   const select=$('fieldFormat');
-  const centre=map?map.getCenter():null;
+  const center=map?map.getCenter():null;
   const here=[],elsewhere=[];
   if(points.length&&!pointFits)pointFits=presets.filter(id=>points.every(p=>fits(id,p)));
   for(const id of presets){
    if(id==='globalutm')continue;
-   const ok=points.length?pointFits.includes(id):!isCountry(id)||(centre&&presetHolds(id,centre.lat,MapSupport.longitude(centre.lng)));
+   const ok=points.length?pointFits.includes(id):!isCountry(id)||(center&&presetHolds(id,center.lat,MapSupport.longitude(center.lng)));
    (ok?here:elsewhere).push(id);
   }
   const labels=points.length?['Fits your points','Outside your points']:['Covers this area','Other areas'];
@@ -162,7 +164,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   status('');
   const incoming=read.map((r,k)=>({...r.point,name:r.name||(k===0?name||'':'')}));
   const replacing=index<points.length;
-  return admit(incoming,()=>{
+  const added=await admit(incoming,()=>{
    remember();
    if(replacing){
     const old=points[index];
@@ -173,6 +175,26 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
    }
    refresh();
   });
+  if(added){
+   if(incoming.some(p=>p.name.trim()))named();
+   // Pasted points somewhere off screen are brought into view, with what was already there.
+   if(map&&!incoming.every(p=>map.getBounds().contains([p.lat,p.lon+360*Math.round((map.getCenter().lng-p.lon)/360)])))fit();
+  }
+  return added;
+ }
+ // ---- settings that follow what the reader is doing ----
+ const toastOr=(text)=>toast?toast(text):status(text,'info','auto');
+ function named(){if(MapSupport.pointNamed())toastOr('Labels turned on to show point names');}
+ const quick=MapSupport.quickAdds(),connectRule=MapSupport.autoSetting('connect-field');
+ // Three points added within five seconds are a route being traced, so join them.
+ // The change is folded into the undo history, so undoing a point leaves it joined.
+ function addedOne(){
+  if(!quick.add()||connected||!connectRule.allowed())return;
+  connectRule.fire();connected=true;
+  if(points.every(p=>p.breakBefore))points.forEach((p,i)=>p.breakBefore=i===0);
+  undo=undo.map(s=>{const o=JSON.parse(s);o.connected=true;return JSON.stringify(o);});
+  $('fieldRoute').checked=true;drawRoute();$('fieldDistance').textContent=RouteTools.summary(points);save();
+  toastOr('Connect points in order turned on');
  }
  function moveRow(from,to){
   remember();
@@ -205,12 +227,17 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);
  }
  // ---- going to a point from its row ----
- // One click centres the map on the point at the zoom it is already at and rings it
+ // One click centers the map on the point at the zoom it is already at and rings it
  // briefly. Clicks that follow quickly on the same row each go one zoom closer.
  let dragged=false,focusRing,focusTimer,queuedFocus=null,lastFocus={i:-1,t:0,zoom:0};
- function focusPoint(p,i){
+ function focusPoint(p,i,reveal){
   if(!map)return;
   const now=Date.now(),again=lastFocus.i===i&&now-lastFocus.t<500;
+  if(reveal||again){
+   // The point lands at the map's center, so that is what has to be on screen.
+   const el=$('fieldMap'),box=el.getBoundingClientRect(),middle=box.top+box.height/2;
+   if(middle<60||middle>innerHeight-60)el.scrollIntoView({block:'nearest',behavior:root.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  }
   const zoom=again?Math.min(map.getMaxZoom(),lastFocus.zoom+1):map.getZoom();
   lastFocus={i,t:now,zoom};
   const lon=p.lon+360*Math.round((map.getCenter().lng-p.lon)/360);
@@ -283,12 +310,12 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  }
  const closeGridDialog=()=>{pending=null;};
  function add(p){
-  admit([p],()=>{remember();points.push({...p,name:'',breakBefore:points.length===0});refresh();});
+  return admit([p],()=>{remember();points.push({...p,name:'',breakBefore:points.length===0});refresh();addedOne();});
  }
 
  function draw(){if(!map)return;markers.clearLayers();
   // The names the GPX will carry, so a label on the map and a waypoint on a device
-  // are recognisably one point.
+  // are recognizably one point.
   const names=RouteTools.labels(points);
   points.forEach((p,i)=>{if(points.length>1000){L.circleMarker([p.lat,p.lon],{radius:2,weight:0,fillOpacity:.8,fillColor:'#2563eb',interactive:false}).addTo(markers);return;}
    MapSupport.marker(map,{...p,number:i+1,name:names[i]}).addTo(markers);
@@ -313,12 +340,13 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   L.control.zoom({position:'bottomright'}).addTo(map);
   labels=MapSupport.labelLayout(map,{toggle:$('fieldLabels')});
   target=MapSupport.pointTarget(map,{tapMode:()=>$('fieldTap').checked,onChange:p=>{$('fieldCoordinate').textContent=coordinate(p);}});
+  const tip=MapSupport.tapTip(map,{toggle:$('fieldTap')});
   MapSupport.pointGestures(map,{onTap:p=>{
-   if(!$('fieldTap').checked)return;
+   if(!$('fieldTap').checked){tip.tap();return;}
    target.clicked(p);
    const before=snapshot(),past=[...undo],future=[...redo];
    add({lat:p.lat,lon:MapSupport.longitude(p.lng)});
-   return ()=>{closeGridDialog();undo=past;redo=future;restore(before);};
+   return ()=>{closeGridDialog();quick.retract();undo=past;redo=future;restore(before);};
   }});map.createPane('offlineLand').style.zIndex='150';MapSupport.context(map);MapSupport.trainingArea(map);L.control.scale({imperial:false}).addTo(map);
   bases={};
   for(const id of MapSupport.basemapIds){
@@ -383,7 +411,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   let touched=false;map.on('movestart',()=>{touched=true;});
   // Every visit opens where the reader is. A saved view is kept only while it is on
   // the same ground (the same country grid, or none), so the zoom and spot they left
-  // still stand at home, and a reader who has travelled starts where they are now.
+  // still stand at home, and a reader who has traveled starts where they are now.
   guess.ready.then(p=>{
    if(touched||points.length)return;
    const located=!!p.time,same=view&&localAt(view.lat,view.lon)===localAt(p.lat,p.lon);
@@ -391,7 +419,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   });
   map.on('moveend',()=>{const p=map.getCenter();view={lat:p.lat,lon:MapSupport.longitude(p.lng),zoom:map.getZoom()};moved();});
   $('fieldAdd').onclick=()=>{const p=map.getCenter();add({lat:p.lat,lon:MapSupport.longitude(p.lng)});};
-  // A hidden tab shrinks the map to nothing; resizing to that would move its centre
+  // A hidden tab shrinks the map to nothing; resizing to that would move its center
   // and let the grid follow the shifted ground out of the country it is in.
   new ResizeObserver(()=>requestAnimationFrame(()=>{if(!$('fieldMap').offsetWidth)return;map.invalidateSize({pan:false});grid.refresh();})).observe($('fieldMap'));
   historyButtons();draw();if(points.length)fit();moved();target.update();offerGrids();detail();imageryDepth();grid.refresh();
@@ -403,7 +431,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   if(points.length&&!points.every(p=>fits(next,p))){$('fieldFormat').value=system;return;}
   if(points.length)remember();
   // Remember a global grid picked where a country grid would serve, per country.
-  const centre=map&&map.getCenter(),home=points.length?homeGrid(points):centre?localAt(centre.lat,centre.lng):null;
+  const center=map&&map.getCenter(),home=points.length?homeGrid(points):center?localAt(center.lat,center.lng):null;
   const known=home&&choices[home]===next;
   if(home){if(next===home)delete choices[home];else if(next==='mgrs')choices[home]=next;}
   // Coordinates picked by hand is a standing answer, not a local one: it drops the
@@ -420,7 +448,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   for(const row of $('fieldPoints').children)row.classList.add('detailed');
  };
  $('fieldMilitaryFormat').onchange=()=>{if(points.length)remember();system=$('fieldMilitaryFormat').value;setGlobalFormat(system);refresh();for(const row of $('fieldPoints').children)row.classList.add('detailed');};
- $('fieldRoute').onchange=()=>{remember();connected=$('fieldRoute').checked;if(connected&&points.every(p=>p.breakBefore))points.forEach((p,i)=>p.breakBefore=i===0);drawRoute();$('fieldDistance').textContent=connected?RouteTools.summary(points):'';save();};
+ $('fieldRoute').onchange=()=>{remember();connected=$('fieldRoute').checked;if(!connected)connectRule.turnedOff();if(connected&&points.every(p=>p.breakBefore))points.forEach((p,i)=>p.breakBefore=i===0);drawRoute();$('fieldDistance').textContent=connected?RouteTools.summary(points):'';save();};
  const gridChoice=MapSupport.gridToggle($('fieldGrid'),()=>grid?.refresh());
  $('fieldSnapshot').onclick=()=>imageExport?.save({points,fit:true});
  $('fieldTap').onchange=()=>{$('view-field').classList.toggle('tap-mode',$('fieldTap').checked);render();target?.update();};
@@ -428,9 +456,9 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  const unlocked=()=>{if(!points.length&&map){area=undefined;moved();}};
  // With the crosshair in use, stepping back puts it on the last point still listed,
  // where the undone pick was made from, and stepping forward on the point restored.
- const recentre=()=>{const last=points.at(-1);if(map&&last&&!$('fieldTap').checked)map.panTo([last.lat,last.lon]);};
- $('fieldUndo').onclick=()=>{const old=undo.pop();if(old){redo.push(snapshot());restore(old);unlocked();recentre();}};
- $('fieldRedo').onclick=()=>{const next=redo.pop();if(next){undo.push(snapshot());restore(next);unlocked();recentre();}};
+ const recenter=()=>{const last=points.at(-1);if(map&&last&&!$('fieldTap').checked)map.panTo([last.lat,last.lon]);};
+ $('fieldUndo').onclick=()=>{const old=undo.pop();if(old){redo.push(snapshot());restore(old);unlocked();recenter();}};
+ $('fieldRedo').onclick=()=>{const next=redo.pop();if(next){undo.push(snapshot());restore(next);unlocked();recenter();}};
  document.addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||!$('view-field').classList.contains('on')||document.querySelector('.overlay.open'))return;
   const el=document.activeElement;if(el&&/^(INPUT|TEXTAREA)$/.test(el.tagName)&&!el.readOnly)return;
@@ -438,7 +466,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  });
  $('fieldPoints').addEventListener('click',e=>{if(e.target.closest('.del'))unlocked();});
  $('fieldClear').onclick=()=>{remember();points=[];refresh();unlocked();status('');};
- $('fieldCopy').onclick=async()=>{try{const write=writer();const rows=points.map(p=>[...write.cells(p),RouteTools.oneLine(p.name)].filter(Boolean).join('\t')).join('\n');await navigator.clipboard.writeText(rows);status('');}catch(e){status('Could not copy: '+e.message);}};
+ $('fieldCopy').onclick=async()=>{try{const write=writer();const rows=points.map(p=>[...write.cells(p),RouteTools.oneLine(p.name)].filter(Boolean).join('\t')).join('\n');await navigator.clipboard.writeText(rows);status('');toastOr('Copied '+points.length+(points.length===1?' point':' points'));}catch(e){status('Could not copy: '+e.message);}};
  $('fieldExport').onclick=()=>{const url=URL.createObjectURL(new Blob([RouteTools.gpx(points,connected)],{type:'application/gpx+xml'}));const a=document.createElement('a');a.href=url;a.download='mike-golf-romeo.gpx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  $('fieldMaps').onclick=()=>onMaps(points.map((p,i)=>({...p,number:i+1})));
  $('fieldConvert').onclick=()=>{if(points.length>2000){status('Use GPX export for tracks over 2,000 points. The converter table supports smaller collections.');return;}onConvert(points,connected,system);};

@@ -25,7 +25,7 @@ async function tile(e){
   if(hit && !(hit.type==="opaque" && req.mode==="cors")) return hit;
   const res = await fetch(req);
   // The tile goes to the map the moment it arrives. Storing it, and trimming the
-  // cache, happen afterwards: a zoom asks for dozens of tiles at once, and holding
+  // cache, happen afterward: a zoom asks for dozens of tiles at once, and holding
   // each one back until the whole cache had been listed left the stretched tiles of
   // the last zoom on screen long after the sharp ones had downloaded.
   if(res && (res.ok || res.type==="opaque")) e.waitUntil(cache.put(req,res.clone()).then(()=>trimSoon(cache)).catch(()=>{}));

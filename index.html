@@ -83,7 +83,7 @@
   .tone-fallback{filter:saturate(.6) contrast(.78) brightness(1.12)}
   /* No stage dims the tiles. A half-faded basemap hides the ground it is there to
      show, and at the zooms where it used to fade the map is still being read. */
-  /* Broad view: cool greys and a soft water blue. Nothing glaring, and the blue
+  /* Broad view: cool grays and a soft water blue. Nothing glaring, and the blue
      of the points stays the only saturated thing on screen. The maps already carry
      this ground, so the class only marks the state for the snapshot stage. */
   .broad-name{color:#4c5a64;font:600 11px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -241,7 +241,7 @@
     .feedback span{display:none}
   }
   @media (max-width:420px){.cell,.cell.nm,.trow.out .cell{font-size:11px;padding-left:5px;padding-right:5px}}
-  /* One button shape under every table, on both tabs. The colours still say what a
+  /* One button shape under every table, on both tabs. The colors still say what a
      button does; the height, type and corners are the same everywhere. */
   .row-actions .select-map,.row-actions .addrow,.exportbar button{height:34px;min-height:34px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0 10px;border-radius:7px;font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;margin:0}
   .exportbar{gap:8px}
@@ -1364,6 +1364,8 @@
         if(prefix)prefix.addEventListener("input",()=>{prefix.closest(".area-pill")?.classList.remove("bad");readRows();state.points=[];renderTo();updateRegionChips();setBottomError("");save();});
         [A,B,NM].forEach(inp=>inp.addEventListener("input",()=>{ if(inp!==NM)stopResolving(i); clearPasteNotes(); readRows(); updatePasteHint(); setBottomError(""); state.points=[];renderTo();save(); }));
         [A,B].forEach(inp=>inp.addEventListener("blur",()=>{ inp.classList.remove("bad"); }));
+        // Naming a point with map labels off would hide the name, so labels come on.
+        NM.addEventListener("change",()=>{if(NM.value.trim()&&MapSupport.pointNamed())toast("Map labels turned on to show point names");});
         // A finished edit to any field is one step for Undo, however many keys it took.
         [A,B,NM,prefix].forEach(inp=>{
           if(!inp)return;
@@ -1565,15 +1567,25 @@
       state.points=[];renderFrom();renderTo();updatePairState();save();
       const current=existingMapPoints();
       // An incomplete pre-existing row must not open another modal over this picker.
-      pointOptions={...pointOptions,...current};save();return current;
+      pointOptions={...pointOptions,...current};
+      // Three points picked within five seconds are a route being traced, so join them,
+      // in history too, so undoing a point does not unjoin the rest.
+      if(mapAdds.add()&&!$("#measureRoute").checked&&connectRule.fire()){
+        $("#measureRoute").checked=true;state.measureRoute=true;
+        history.past=history.past.map(s=>{const o=JSON.parse(s);o.measureRoute=true;return JSON.stringify(o);});
+        renderTo();toast("Connect points in order turned on");
+      }
+      pointOptions.connected=$("#measureRoute").checked;
+      save();return {...current,connected:pointOptions.connected};
     }
+    const mapAdds=MapSupport.quickAdds(),connectRule=MapSupport.autoSetting("connect-converter");
     // Asked once at start (see the end of this script) and shared with every map.
     let locationGuess;
     const guessLocation=()=>{
       try{return (locationGuess||=MapSupport.approximateLocation({helper:MAP_HELPER})).current();}
       catch(_){return {lat:1.35,lon:103.82,zoom:10};}
     };
-    const pointPicker=createPointPicker({history:{undo:()=>{undo();return existingMapPoints();},redo:()=>{redo();return existingMapPoints();}},projection:projectionFor,contains:presetContains,fine:id=>fineGrid(id==='globalutm'?'mgrs':id),preview:mapPointPreview,onConfirm:addMapPoint,onViewChange:view=>{state.pointMapView=view;save();},capture:()=>({state:snapshot(),lastLocation:state.lastLocation,pointMapView:state.pointMapView,past:[...history.past],future:[...history.future]}),retract:saved=>{history.past=saved.past;history.future=saved.future;restore(saved.state);state.lastLocation=saved.lastLocation;state.pointMapView=saved.pointMapView;save();pointOptions={...pointOptions,...existingMapPoints()};}});
+    const pointPicker=createPointPicker({history:{undo:()=>{undo();return existingMapPoints();},redo:()=>{redo();return existingMapPoints();}},projection:projectionFor,contains:presetContains,fine:id=>fineGrid(id==='globalutm'?'mgrs':id),preview:mapPointPreview,onConfirm:addMapPoint,onViewChange:view=>{state.pointMapView=view;save();},capture:()=>({state:snapshot(),lastLocation:state.lastLocation,pointMapView:state.pointMapView,past:[...history.past],future:[...history.future]}),retract:saved=>{mapAdds.retract();history.past=saved.past;history.future=saved.future;restore(saved.state);state.lastLocation=saved.lastLocation;state.pointMapView=saved.pointMapView;save();pointOptions={...pointOptions,...existingMapPoints()};}});
     // Warm the guess before the click so the first open already has it.
     for(const event of ["pointerenter","focus"])$("#selectMap").addEventListener(event,guessLocation,{once:true,passive:true});
     // Check satellite coverage while idle; map tiles load only when viewed.
@@ -2033,8 +2045,8 @@
     // read, so the converter and the Point Picker share this one sentence.
     // A point a country grid cannot write is said to be outside it, with its
     // coordinates beside that, in the converter and the Point Picker alike.
-    // The map grid is only as fine as the references it helps write: kilometre lines
-    // for 10 m references, 100 m lines once references reach the metre.
+    // The map grid is only as fine as the references it helps write: kilometer lines
+    // for 10 m references, 100 m lines once references reach the meter.
     function fineGrid(id){
       const s=state.settings[id]||{};
       if(id==="wgs84")return s.format!=="dd"||(s.decimals??6)>=5;
@@ -2117,7 +2129,7 @@
         // 12 34, split by a space alone, is a short grid reference; 12, 34 stays a lat/long.
         if(/^\s*(\d{1,2})[ \t]+(\d{1,2})\s*$/.test(line)&&!splitGrid(line).error)return [{text:line.trim(),name:"",grid:true}];
         // A lone comma between two plain numbers may be a decimal point rather than a
-        // separator, and the parser is the only thing that can say which. Tokenising here
+        // separator, and the parser is the only thing that can say which. Tokenizing here
         // would throw the comma away and the question with it. A pair wide enough to be a
         // reference is left alone: "4825,1193" is a grid, and the grid reader strips commas.
         if(/^\s*[-+]?\d+,[-+]?\d+\s*$/.test(line)){const g=splitGrid(line);if(g.error||g.d<3)return [{text:line.trim(),name:""}];}
@@ -2443,7 +2455,7 @@
         if(target==="mgrs"&&!points[0].prefix.startsWith(state.settings.mgrs.ao||"-"))state.settings.mgrs.ao=points[0].prefix;
       }
       // Convert re-reads rows through here and finishes the job; a paste, a link or a
-      // map pick leaves the results greyed until Convert or Enter.
+      // map pick leaves the results grayed until Convert or Enter.
       state.points=[];renderFrom();updatePairState();renderTo();flashRows(i,parsed.length);if(opts.convert)convert();
       const pasted=[...new Set(parsed.map(r=>r.point&&r.point.warning).filter(Boolean))];
       // Both readings of a comma are defensible and only the reader knows the source, so
@@ -2705,7 +2717,7 @@
       let prefixed=GLOBAL_FORMATS.includes(state.to);
       $("#toName").textContent=PRESETS[state.to].name;
       const rowsEl=$("#toRows"),table=rowsEl.closest(".tbl");
-      // New input leaves the last results in place, greyed, until Convert or Enter is
+      // New input leaves the last results in place, grayed, until Convert or Enter is
       // pressed: out of date is shown as out of date, never quietly swapped or cleared.
       const stale=!(state.points||[]).length&&!!lastOutput&&rowsHaveContent();
       table.classList.toggle("stale",stale);$("#toStale").hidden=!stale;
@@ -3143,8 +3155,8 @@
       $("#fromSys").value=state.from;
       $("#measureRoute").checked=connected;state.measureRoute=connected;
       renderFrom();
-      // The route is recognised by the points as the rows read back, and measured on the
-      // exact points, so its length matches the Point Picker's to the metre.
+      // The route is recognized by the points as the rows read back, and measured on the
+      // exact points, so its length matches the Point Picker's to the meter.
       state.importedRoute={signature:routeSignature(grid?existingMapPoints().points:points),points:points.map(p=>({...p}))};
       updatePairState();
       if(grid)convert();else renderTo();
@@ -3161,7 +3173,7 @@
     let staleRows=null;
     const rowsKey=()=>JSON.stringify(state.rows.map(r=>r.map(v=>String(v??"").trim())));
     $("#measureRoute").checked=state.measureRoute!==false;
-    $("#measureRoute").addEventListener("change",()=>{state.measureRoute=$("#measureRoute").checked;if(state.measureRoute&&state.importedRoute?.points.every(p=>p.breakBefore))state.importedRoute.points.forEach((p,i)=>p.breakBefore=i===0);renderTo();save();});
+    $("#measureRoute").addEventListener("change",()=>{state.measureRoute=$("#measureRoute").checked;if(!state.measureRoute)connectRule.turnedOff();if(state.measureRoute&&state.importedRoute?.points.every(p=>p.breakBefore))state.importedRoute.points.forEach((p,i)=>p.breakBefore=i===0);renderTo();save();});
     $("#importGpx").addEventListener("click",()=>$("#importGpxFile").click());
     $("#importGpxFile").addEventListener("change",async()=>{
       const file=$("#importGpxFile").files[0];$("#importGpxFile").value="";if(!file)return;
@@ -3260,6 +3272,7 @@
       homeGrid:points=>points.length?enabledGrid(points):null,otherGridNotice,fineGrid:id=>fineGrid(id==='globalutm'?'mgrs':id),
       localGrid:(lat,lon)=>COUNTRY_PRESETS.find(id=>presetLikely(id,lat,lon))||null,
       presetHolds:(id,lat,lon)=>{try{return presetContains(id,lat,lon);}catch(_){return false;}},
+      toast,
       // The picker is the converter's output by another route, so it writes references
       // the same way: point 1 fixes the reference area and everything inside it is
       // written short. A point that crosses out of that area is named and written in

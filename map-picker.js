@@ -95,7 +95,7 @@
       layer.options.aoCandidate=chosen;
       layer.on("click",e=>{L.DomEvent.stopPropagation(e);selectCandidate(chosen);});
       // Once a square is clicked its point stays put; hovering only previews before that,
-      // or a brush past a neighbour looks like the selection moved.
+      // or a brush past a neighbor looks like the selection moved.
       layer.on("mouseover",()=>{layer.setStyle({fillOpacity:.15});if(chosen.point&&!selection)showPoint(chosen,true);});
       layer.on("mouseout",()=>{layer.setStyle({fillOpacity:.05});if(chosen.point&&!selection)showPoint(null);});
       // Stacked labels at country scale are unreadable; the squares still are not.
