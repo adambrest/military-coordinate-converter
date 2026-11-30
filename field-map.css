@@ -72,3 +72,10 @@ body:has(.map-fullscreen-active) .field-map-panel,body:has(.map-fullscreen-activ
 .snapshot-stage .grid-label-edge{font-size:13px}
 
 .map-save-image svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+
+/* A listed point that was clicked is ringed on the map for a moment. */
+.point-focus{pointer-events:none}
+.point-focus::before,.point-focus::after{content:'';position:absolute;inset:0;border-radius:50%;border:3px solid #f59e0b;box-shadow:0 0 0 1px rgba(255,255,255,.9);box-sizing:border-box;opacity:0;animation:point-focus .8s ease-out 2 forwards}
+.point-focus::after{animation-delay:.2s}
+@keyframes point-focus{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion:reduce){.point-focus::before{animation:none;opacity:1;transform:scale(.7)}.point-focus::after{display:none}}

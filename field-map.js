@@ -84,6 +84,8 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
    });
    const remove=document.createElement('button');remove.className='del';remove.textContent='×';remove.setAttribute('aria-label',p?'Remove point '+(i+1):'Remove row');
    remove.onclick=p?()=>{remember();if(p.breakBefore&&points[i+1])points[i+1].breakBefore=true;points.splice(i,1);refresh();}:()=>{drafts=Math.max(0,drafts-1);render();};
+   // Clicking a listed point shows it on the map; the remove button and a drag do not.
+   if(p)li.addEventListener('click',e=>{if(dragged||e.target.closest('.del'))return;focusPoint(p,i);});
    li.append(number,...cells,input,remove);list.append(li);
   });
   if(points.length>300){const li=document.createElement('li');li.className='trow';li.textContent=`Showing first 300 of ${points.length} points. All points are included in distance, copy and GPX.`;list.append(li);}
@@ -196,9 +198,30 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   const end=()=>{
    grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',end);grip.removeEventListener('pointercancel',end);
    rows.forEach(r=>{r.style.transform='';r.classList.remove('dragging');});
+   // The click that ends a drag is not a request to go to the point.
+   if(moved){dragged=true;setTimeout(()=>{dragged=false;});}
    if(moved&&to!==i){moveRow(i,to);$('fieldPoints').children[to]?.querySelector('.grip')?.focus();}
   };
   grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);
+ }
+ // ---- going to a point from its row ----
+ // One click centres the map on the point at the zoom it is already at and rings it
+ // briefly. Clicks that follow quickly on the same row each go one zoom closer.
+ let dragged=false,focusRing,focusTimer,queuedFocus=null,lastFocus={i:-1,t:0,zoom:0};
+ function focusPoint(p,i){
+  if(!map)return;
+  const now=Date.now(),again=lastFocus.i===i&&now-lastFocus.t<500;
+  const zoom=again?Math.min(map.getMaxZoom(),lastFocus.zoom+1):map.getZoom();
+  lastFocus={i,t:now,zoom};
+  const lon=p.lon+360*Math.round((map.getCenter().lng-p.lon)/360);
+  // Leaflet drops a view change asked for mid-zoom, so a quick run of clicks keeps the
+  // latest one and applies it as soon as the running zoom ends.
+  const wasQueued=!!queuedFocus;queuedFocus=[[p.lat,lon],zoom];
+  if(map._animatingZoom){if(!wasQueued)map.once('zoomend',()=>{const q=queuedFocus;queuedFocus=null;if(q)map.setView(q[0],q[1],{animate:true});});}
+  else{queuedFocus=null;map.setView([p.lat,lon],zoom,{animate:true});}
+  clearTimeout(focusTimer);focusRing?.remove();
+  focusRing=L.marker([p.lat,lon],{interactive:false,keyboard:false,icon:L.divIcon({className:'point-focus',iconSize:[44,44]})}).addTo(map);
+  focusTimer=setTimeout(()=>{focusRing?.remove();focusRing=null;},1700);
  }
  $('fieldAddRow').onclick=()=>{drafts++;render();const rows=$('fieldPoints').children;rows[rows.length-1]?.querySelector('.cell.a')?.focus();};
  // A paste anywhere on the tab that is not into a field adds to the end of the list.

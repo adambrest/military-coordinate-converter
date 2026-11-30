@@ -123,7 +123,10 @@
     for(const tile of tiles.filter(tile=>tile._url.includes('World_Imagery'))){
      try{
       const native=await MapSupport.imageryZoom(target.getCenter().lat,target.getCenter().lng,width,height,url=>fetch(url,{signal:AbortSignal.timeout(5000)}),exportZoom);
-      if(native!==tile.options.maxNativeZoom){tile.options.maxNativeZoom=native;tile.snapshotErrors.clear();tile.redraw();}
+      // Re-added rather than redrawn: Leaflet's redraw() takes the map's zoom unrounded,
+      // and at this frame's fractional zoom it asks Esri for tiles like /tile/17.8/…,
+      // which come back as "Map data not yet available" placeholders.
+      if(native!==tile.options.maxNativeZoom){tile.options.maxNativeZoom=native;tile.snapshotErrors.clear();tile.remove();tile.addTo(target);}
      }catch(_){/* The already-established native ceiling remains usable. */}
     }
     const deadline=Date.now()+30000;
