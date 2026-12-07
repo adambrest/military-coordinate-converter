@@ -1,1 +1,1 @@
-globalThis.APP_VERSION = "4.2.1";
+globalThis.APP_VERSION = "4.2.2";

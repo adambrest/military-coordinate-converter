@@ -1428,9 +1428,9 @@ test('UTM input in Singapore is written in Singapore MGR unless another grid is 
 
 
 /* ---- v2 reference areas ---- */
-test('the app reports version 4.2.1',()=>{
+test('the app reports version 4.2.2',()=>{
   const a=app();
-  try{assert.equal(a.$('#appVersion').textContent,'v4.2.1');assert.match(read('version.js'),/APP_VERSION = "4\.2\.1"/);
+  try{assert.equal(a.$('#appVersion').textContent,'v4.2.2');assert.match(read('version.js'),/APP_VERSION = "4\.2\.2"/);
     const logo=a.$('header h1 .logo');assert.ok(logo,'the header shows the app icon');assert.equal(logo.getAttribute('src'),'icons/logo-64.png');assert.equal(logo.getAttribute('alt'),'');}
   finally{a.dom.window.close();}
 });
@@ -1955,5 +1955,23 @@ test('a map pick fills the row that was named and left waiting, and adds a row o
     assert.equal(a.state().rows.length,2,'no third row');assert.equal(a.state().rows[1][2],'Bravo');assert.match(a.state().rows[1][0],/1\.36/);
     a.w.pointPickerHooks.onConfirm({lat:1.37,lon:103.84},{zoom:16,layer:'street'});
     assert.equal(a.state().rows.length,3,'with no row waiting, the next pick adds one');assert.equal(a.state().rows[2][2],'');
+  }finally{a.dom.window.close();}
+});
+
+test('Tap to add is suggested for clicks meant to add a point, never for double clicks or zooming',async()=>{
+  const a=app(undefined,false,false),w=a.w;
+  try{
+    w.sessionStorage.clear();
+    const handlers={},map={on:(name,fn)=>{handlers[name]=fn;}};
+    w.L={control:()=>({addTo(){return this;},remove(){}})};
+    const tip=w.MapSupport.tapTip(map,{toggle:w.document.createElement('input')});
+    const offered=()=>w.sessionStorage.getItem('map-tap-tip-v1')==='1',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    // Four double clicks in a row: every click has a partner, so none counts.
+    for(let i=0;i<4;i++){tip.tap();tip.tap();await wait(60);}
+    await wait(450);assert.equal(offered(),false,'spamming double clicks does not offer Tap to add');
+    // Two lone clicks, then a zoom, then two more: the zoom starts the count again.
+    tip.tap();await wait(450);tip.tap();await wait(450);handlers.zoomstart();tip.tap();await wait(450);tip.tap();await wait(450);
+    assert.equal(offered(),false,'a zoom starts the count again');
+    tip.tap();await wait(450);assert.equal(offered(),true,'three lone clicks offer it');
   }finally{a.dom.window.close();}
 });

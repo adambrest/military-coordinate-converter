@@ -168,7 +168,7 @@
   // small corner note that closes by itself, at most once a session across both maps.
   const TAP_TIP_KEY="map-tap-tip-v1";let tapTipShown=false;
   function tapTip(map,{toggle}){
-    let times=[],control=null,timer;
+    let times=[],control=null,timer,lone=null;
     const shown=()=>{try{return tapTipShown||sessionStorage.getItem(TAP_TIP_KEY)==="1";}catch(_){return tapTipShown;}};
     function hide(){clearTimeout(timer);control?.remove();control=null;}
     function show(){
@@ -187,14 +187,24 @@
       control.addTo(map);timer=setTimeout(hide,9000);
     }
     toggle.addEventListener("change",()=>{if(toggle.checked)hide();});
+    // Clicks that zoom the map are not attempts to add a point. A zoom of any kind
+    // starts the count again, and a click counts only once it has stood alone: a second
+    // one straight after it makes the pair a double click, and neither is counted.
+    const DOUBLE=400;
+    map.on("zoomstart",()=>{clearTimeout(lone);lone=null;times=[];});
     return {
       // A click on the map while Tap to add is off.
       tap(){
         if(control||shown())return;
-        const now=Date.now();times=times.filter(t=>now-t<10000);times.push(now);
-        if(times.length>=3){times=[];show();}
+        if(lone){clearTimeout(lone);lone=null;return;}
+        const now=Date.now();
+        lone=setTimeout(()=>{
+          lone=null;if(control||shown())return;
+          times=times.filter(t=>now-t<10000);times.push(now);
+          if(times.length>=3){times=[];show();}
+        },DOUBLE);
       },
-      hide
+      hide(){clearTimeout(lone);lone=null;hide();}
     };
   }
   // Points added one after another quickly (5 in 15 seconds) read as a route being
