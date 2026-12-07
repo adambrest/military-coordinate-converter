@@ -88,6 +88,26 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  await page.screenshot({path:'/tmp/export-'+(mobile?'mobile':'desktop')+'.png'});
  const download=page.waitForEvent('download',{timeout:60000});await page.click('#fieldSnapshot');
  const file=await download;const fitted=fs.readFileSync(await file.path());assert.equal(fitted.includes(Buffer.from(original.bounds)),false,'Export fits the points instead of preserving the camera');assert.deepEqual(await page.evaluate(()=>({bounds:fm.getBounds().toBBoxString(),zoom:fm.getZoom()})),original);assert.equal(file.suggestedFilename(),'mike-golf-romeo-map.png');await file.saveAs('/tmp/feedback-map-'+(mobile?'mobile':'desktop')+'.png');
+ // A snapshot is drawn larger than the screen, at a deeper zoom. Its grid must still be
+ // the one on screen: none where the map shows none, the same numbers where it shows some.
+ await page.evaluate(()=>{
+   window.flashSeen=false;
+   new MutationObserver(()=>{if(document.querySelector('#fieldMap .snapshot-flash')&&document.documentElement.classList.contains('snapshot-flashing')&&getComputedStyle(document.body).cursor==='none')flashSeen=true;}).observe(document.getElementById('fieldMap'),{childList:true});
+   const capture=html2canvas;
+   window.html2canvas=(stage,...rest)=>{window.stageGrid={labels:[...stage.querySelectorAll('.grid-label-edge:not(.off)')].map(el=>el.textContent.length),lined:[...stage.querySelectorAll('.coordinate-grid-tile')].filter(t=>Number(t.dataset.lines)>0).length};return capture(stage,...rest);};
+ });
+ const lengths=list=>[...new Set(list)].sort().join(',');
+ for(const zoom of [12,14]){
+  await page.evaluate(z=>{fm.setView([1.32,103.79],z,{animate:false});window.stageGrid=null;window.flashSeen=false;},zoom);
+  const live=await page.evaluate(()=>[...document.querySelectorAll('#fieldMap .grid-label-edge:not(.off)')].map(el=>el.textContent.length));
+  assert.equal(live.length>0,zoom===14,'the live map shows grid numbers at zoom 14 and none at zoom 12');
+  const gridDownload=page.waitForEvent('download',{timeout:60000});await page.click('#fieldMap .map-save-image a');await gridDownload;
+  const stage=await page.evaluate(()=>stageGrid);
+  assert.equal(lengths(stage.labels),lengths(live),'zoom '+zoom+': the snapshot carries the grid numbers the map shows, no finer and no coarser');
+  assert.equal(stage.lined>0,zoom===14,'zoom '+zoom+': the snapshot draws grid lines only where the map does');
+  assert.equal(await page.evaluate(()=>flashSeen),true,'the map blinks white with the pointer hidden when a snapshot is taken');
+  assert.equal(await page.evaluate(()=>document.querySelectorAll('.snapshot-flash').length+Number(document.documentElement.classList.contains('snapshot-flashing'))),0,'the blink is over, and the pointer back, before the download is offered');
+ }
  await page.click('#tab-conv');await page.selectOption('#fromSys','sg');await page.click('#selectMap');
  await page.click('#pointMap .map-locate a');
  await page.evaluate(()=>fix({timestamp:Date.now(),coords:{latitude:1.6,longitude:104.2,accuracy:10}}));

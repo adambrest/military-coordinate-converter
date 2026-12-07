@@ -70,6 +70,9 @@ body:has(.map-fullscreen-active) .field-map-panel,body:has(.map-fullscreen-activ
 .snapshot-stage{position:fixed;left:-20000px;top:0;pointer-events:none;z-index:-1;background:#d9e2e8}
 .snapshot-stage .chosen-point-label{font-size:14px;max-width:220px;background:transparent;border:0;box-shadow:none}
 .snapshot-stage .grid-label-edge{font-size:13px}
+/* The blink when a snapshot is taken; the pointer is hidden while it lasts. */
+.snapshot-flash{position:absolute;inset:0;z-index:2000;background:#fff;opacity:0;pointer-events:none}
+html.snapshot-flashing,html.snapshot-flashing *{cursor:none!important}
 
 .map-save-image svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
 

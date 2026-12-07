@@ -6,12 +6,22 @@
  // larger than that is left at its own size rather than shrunk, because an export
  // coarser than the screen it was taken from is worse than a screenshot, and a phone
  // held in portrait is exactly the case that would have lost.
- const MAX_EDGE=1920,MAX_SHORT_EDGE=1080,MIN_EDGE=64;
+ const MAX_EDGE=1920,MAX_SHORT_EDGE=1080,MIN_EDGE=64,FLASH_MS=450;
  function dimensions(size){
   const long=Math.max(size.x,size.y),short=Math.min(size.x,size.y);
   const scale=Math.max(1,Math.min(MAX_EDGE/long,MAX_SHORT_EDGE/short));
   const width=Math.max(1,Math.floor(size.x*scale)),height=Math.max(1,Math.floor(size.y*scale));
   return {width,height,scale:Math.min(width/size.x,height/size.y)};
+ }
+ // The white blink of a phone screenshot, over the map being saved. The pointer is
+ // hidden for as long as it lasts, to show that it is not part of the picture.
+ function flash(container){
+  const el=document.createElement('div'),page=document.documentElement;
+  el.className='snapshot-flash';container.append(el);page.classList.add('snapshot-flashing');
+  const fade=el.animate?.([{opacity:.95},{opacity:0}],{duration:FLASH_MS,easing:'ease-out'});
+  // A hidden tab pauses the animation; the timer keeps the download from waiting on it.
+  const wait=new Promise(resolve=>setTimeout(resolve,FLASH_MS+(fade?150:0)));
+  return Promise.race([fade?fade.finished.catch(()=>{}):wait,wait]).then(()=>{el.remove();page.classList.remove('snapshot-flashing');});
  }
  const copyContent=value=>value?.cloneNode?value.cloneNode(true):value;
  const textSelector='.leaflet-tooltip,.country-name,.broad-name,.grid-label-edge';
@@ -48,8 +58,8 @@
   lines.forEach((line,i)=>drawText(ctx,line,canvas.width-12,canvas.height-12-(lines.length-i)*12,'10px system-ui','right'));
   ctx.restore();
  }
- function cloneLayer(layer,target){
-  if(layer.snapshotFactory){layer.snapshotFactory(target);return;}
+ function cloneLayer(layer,target,screenZoom){
+  if(layer.snapshotFactory){layer.snapshotFactory(target,{screenZoom});return;}
   const options={...layer.options,interactive:false};delete options.renderer;
   let copy;
   if(layer instanceof L.TileLayer){
@@ -95,6 +105,7 @@
     // A collapsed container would otherwise be blown up to a nonsense zoom and save a
     // blank frame that looks like a successful export.
     if(Math.min(size.x,size.y)<MIN_EDGE)throw Error('The map is too small to snapshot. Make the map larger and try again.');
+    const flashed=flash(source.getContainer());
     const {width,height,scale}=dimensions(size);let exportZoom=zoom+Math.log2(scale);
     // Capture the layer set now; asynchronous tile loading must not refit the live map.
     const layers=[];source.eachLayer(layer=>layers.push(layer));
@@ -116,7 +127,9 @@
     }
     const tiles=[];
     for(const layer of layers){
-     const copy=cloneLayer(layer,target);if(copy instanceof L.TileLayer)tiles.push(copy);
+     // The grid is told the zoom this frame has on screen, so it draws the lines the
+     // map shows there and no finer ones for the larger image.
+     const copy=cloneLayer(layer,target,Math.round(frame.zoom));if(copy instanceof L.TileLayer)tiles.push(copy);
     }
     MapSupport.labelLayout(target).run();
     // Use the deepest imagery which covers this entire frame, not just its center.
@@ -142,6 +155,7 @@
     annotations(stage,canvas,target,plain.textContent);
     const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw Error('The device could not create a snapshot at this size.');
     const blob=await metadata(png,creditText,frame),url=URL.createObjectURL(blob),link=document.createElement('a');
+    await flashed;
     link.href=url;link.download='mike-golf-romeo-map.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('');
     return {width,height,frame};
    }catch(error){say(error.message||'Could not save the snapshot.','error');}

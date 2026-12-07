@@ -1569,7 +1569,7 @@
       const current=existingMapPoints();
       // An incomplete pre-existing row must not open another modal over this picker.
       pointOptions={...pointOptions,...current};
-      // Three points picked within five seconds are a route being traced, so join them,
+      // Five points picked within fifteen seconds are a route being traced, so join them,
       // in history too, so undoing a point does not unjoin the rest.
       if(mapAdds.add()&&!$("#measureRoute").checked&&connectRule.fire()){
         $("#measureRoute").checked=true;state.measureRoute=true;

@@ -187,9 +187,9 @@
       hide
     };
   }
-  // Points added one after another quickly (3 in 5 seconds) read as a route being
+  // Points added one after another quickly (5 in 15 seconds) read as a route being
   // traced. A retracted add (a double tap that became a zoom) does not count.
-  function quickAdds(count=3,within=5000){
+  function quickAdds(count=5,within=15000){
     let times=[];
     return {
       add(){const now=Date.now();times=times.filter(t=>now-t<within);times.push(now);return times.length>=count;},

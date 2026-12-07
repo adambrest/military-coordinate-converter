@@ -192,7 +192,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  const toastOr=(text)=>toast?toast(text):status(text,'info','auto');
  function named(){if(MapSupport.pointNamed())toastOr('Labels turned on to show point names');}
  const quick=MapSupport.quickAdds(),connectRule=MapSupport.autoSetting('connect-field');
- // Three points added within five seconds are a route being traced, so join them.
+ // Five points added within fifteen seconds are a route being traced, so join them.
  // The change is folded into the undo history, so undoing a point leaves it joined.
  function addedOne(){
   if(!quick.add()||connected||!connectRule.allowed())return;

@@ -36,7 +36,10 @@
   const places=Math.max(0,Math.ceil(-Math.log10(step)-1e-9));
   return Math.abs(v).toFixed(places)+'°'+(axis==='lat'?(v<0?'S':'N'):(v<0?'W':'E'));
  };
- root.createCoordinateGrid=function(map,{system,projection,contains=()=>true,enabled=()=>true,fine=()=>false}){
+  // stepZoom, when given, is the zoom the line spacing is chosen for instead of the
+ // map's own. A snapshot is drawn larger than the screen, at a deeper zoom, and would
+ // otherwise gain finer lines than the map it was taken from.
+ root.createCoordinateGrid=function(map,{system,projection,contains=()=>true,enabled=()=>true,fine=()=>false,stepZoom}){
   let signature='',config=null;
   const size=512;
   const layer=new (L.GridLayer.extend({
@@ -45,19 +48,19 @@
     tile.width=tile.height=size*ratio;tile.className='coordinate-grid-tile';
     const ctx=tile.getContext('2d');if(!ctx||!config)return tile;
     ctx.scale(ratio,ratio);
-    const z=coords.z,origin=L.point(coords.x*size,coords.y*size);
+    const z=coords.z,sz=stepZoom?stepZoom():z,origin=L.point(coords.x*size,coords.y*size);
     const ll=(x,y)=>map.unproject(origin.add([x,y]),z);
     const pixel=p=>map.project(L.latLng(p[1],p[0]),z).subtract(origin);
     const top=ll(0,0),bottom=ll(size,size),center=ll(size/2,size/2);
     const lines=[];
     if(config.id==='wgs84'){
-     const step=degreeStep(config.latitude,z,config.fine);if(!step)return tile;
+     const step=degreeStep(config.latitude,sz,config.fine);if(!step)return tile;
      for(let i=Math.ceil(bottom.lat/step);i*step<=top.lat;i++)
       lines.push({points:[[top.lng,i*step],[bottom.lng,i*step]],weight:2});
      for(let i=Math.ceil(top.lng/step);i*step<=bottom.lng;i++)
       lines.push({points:[[i*step,bottom.lat],[i*step,top.lat]],weight:2});
     }else{
-     const steps=metricSteps(config.latitude,z,config.fine),{proj,clip}=config;
+     const steps=metricSteps(config.latitude,sz,config.fine),{proj,clip}=config;
      if(!steps||!proj)return tile;
      const spacing=steps.minor||steps.major;
      const wrap=360*Math.round((center.lng-MapSupport.longitude(center.lng))/360);
@@ -118,7 +121,7 @@
   function place(){
    used=0;
    if(config&&map.hasLayer(layer)){
-    const size=map.getSize(),z=layer._tileZoom??Math.round(map.getZoom());
+    const size=map.getSize(),z=stepZoom?stepZoom():layer._tileZoom??Math.round(map.getZoom());
     const at=(x,y)=>{const p=map.containerPointToLatLng([x,y]);return {lat:p.lat,lng:p.lng};};
     const tops=[],lefts=[];
     if(config.id==='wgs84'){
@@ -192,7 +195,7 @@
    place();
   }
   map.on('moveend',refresh);
-  layer.snapshotFactory=target=>{const grid=root.createCoordinateGrid(target,{system,projection,contains,enabled,fine});grid.refresh();return grid;};
+  layer.snapshotFactory=(target,{screenZoom}={})=>{const grid=root.createCoordinateGrid(target,{system,projection,contains,enabled,fine,stepZoom:Number.isFinite(screenZoom)?()=>screenZoom:undefined});grid.refresh();return grid;};
   return {refresh,layer};
  };
  root.createCoordinateGrid.steps={metricSteps,degreeStep};
