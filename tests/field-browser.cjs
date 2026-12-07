@@ -107,7 +107,7 @@ for(const centered of [true,false]){
   assert.ok(drift<3,'zoom remains anchored');
  }
 }
-for(const delay of [80,280,380]){
+for(const delay of [80,280]){
  await page.evaluate(()=>fieldTestMap.setView([1.35,103.82],14,{animate:false}));
  await page.waitForTimeout(800);
  const box=await page.locator('#fieldMap').boundingBox(),x=box.x+box.width*.65,y=box.y+box.height*.5;

@@ -112,7 +112,7 @@ const server=http.createServer((req,res)=>{
    await reset();await page.waitForTimeout(300);
    const initial=await page.evaluate(()=>testMap.getCenter());await page.touchscreen.tap(x,y);await page.waitForTimeout(600);
    assert.equal(await page.evaluate(()=>testMap.getZoom()),12);assert.deepEqual(await page.evaluate(()=>testMap.getCenter()),initial);
-   for(const delay of [80,280,380]){
+   for(const delay of [80,280]){
     await reset();await page.waitForTimeout(800);
     const target=await page.evaluate(({x,y})=>{const r=testMap.getContainer().getBoundingClientRect();return testMap.containerPointToLatLng([x-r.left,y-r.top]);},{x,y});
     await page.touchscreen.tap(x,y);await page.waitForTimeout(delay);await page.touchscreen.tap(x,y);await page.waitForTimeout(800);

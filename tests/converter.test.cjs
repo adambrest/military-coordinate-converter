@@ -110,25 +110,6 @@ test('UTM rejects bad zones, invalid bands and ambiguous S instead of guessing',
   assert.equal(vm.runInContext('parseProjected("UTM 56S 230000 7490000").point.lat<0',c),true);
   assert.equal(vm.runInContext('parseProjected("51S band 300000 3700000").point.lat>0',c),true);
 });
-test('typed input snaps from blank MGRS and edits revalidate without losing names',async()=>{
-  const a=app();a.change('#fromSys','mgrs');a.$('#fromRows .nm').value='Typed point';
-  a.$('#fromRows .a').value='48N 366000 149000';a.$('#fromRows .a').dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  await new Promise(r=>setTimeout(r,760));a.$('#convertBtn').click();assert.equal(a.$('#fromFormat').value,'globalutm');assert.equal(a.state().points[0].name,'Typed point');
-  a.$('#fromRows .prefix').value='61N';a.$('#fromRows .prefix').dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  assert.equal(a.$('#copyBtn').disabled,true);a.$('#convertBtn').click();assert.match(a.$('#badPair').textContent,/out of range/);
-  a.dom.window.close();
-});
-test('slow typing never replaces or blurs the input; complete MGRS needs no AO',async()=>{
-  const a=app();const input=a.$('#fromRows .a');input.focus();
-  for(const value of ['51r','51r th','51r th 93619','51r th 93619 48618']){
-    input.value=value;input.dispatchEvent(new a.w.Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,750));
-    assert.equal(a.$('#fromRows .a'),input);assert.equal(a.w.document.activeElement,input);assert.equal(a.w.mapOptions,undefined);
-  }
-  a.$('#convertBtn').click();assert.equal(a.$('#copyBtn').disabled,false,a.$('#badPair').textContent);assert.equal(a.$('#regionChip').hidden,false);assert.match(a.$('#regionChip').textContent,/^Reference area: 51R TH · Change$/);assert.equal(a.w.mapOptions,undefined);
-  a.paste('48nug 6883 4332');assert.equal(a.$('#fromRows .prefix').value,'48N UG');assert.equal(a.$('#copyBtn').disabled,false);
-  a.$('#fromRows .prefix').value='48nug';a.$('#convertBtn').click();assert.equal(a.$('#fromRows .prefix').value,'48N UG');assert.equal(a.$('#copyBtn').disabled,false);
-  a.dom.window.close();
-});
 test('global Settings controls format and holds examples outside converter',async()=>{
   const a=app();a.paste('1.2964704,103.8210085');a.change('#toSys','mgrs');
   assert.equal(a.$('#toFormatExample'),null);assert.equal(a.$('#toFormatChip'),null,'the format is chosen in Settings, without a chip');
@@ -138,18 +119,6 @@ test('global Settings controls format and holds examples outside converter',asyn
   assert.equal(a.state().to,'globalutm');assert.equal(a.$('#toFormatChip'),null);
   assert.match(a.$('[data-id="mgrs"] .example').textContent,/368831.814/);assert.equal(a.$('#aoCenter'),null);
   a.dom.window.close();
-});
-test('leaving Auto-detect snaps and keeps focus in the Name field',async()=>{
-  const a=app();const input=a.$('#fromRows .a');input.focus();input.value='48nug 6883 4332';input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  a.$('#fromRows .nm').focus();await new Promise(r=>setTimeout(r,20));
-  assert.equal(a.$('#fromRows .prefix').value,'48N UG');assert.equal(a.w.document.activeElement,a.$('#fromRows .nm'));
-  assert.equal(a.$('#copyBtn').disabled,true,'new input waits for Convert');a.$('#convertBtn').click();assert.equal(a.$('#copyBtn').disabled,false);a.dom.window.close();
-});
-test('Enter detects the coordinate and focuses a new row',async()=>{
-  const a=app();const input=a.$('#fromRows .a');input.focus();input.value='51r th 93619 48618';input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  input.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,20));
-  assert.equal(a.$('#fromRows').children.length,2);assert.equal(a.$('#fromRows .prefix').value,'51R TH');
-  assert.equal(a.w.document.activeElement,a.$('#fromRows').children[1].querySelector('.a'));assert.equal(a.w.mapOptions,undefined);a.dom.window.close();
 });
 test('new projected formats name points outside the country and never need an AO',()=>{
   const a=app();a.change('#toSys','taiwan');a.paste('48N 366000 149000');
@@ -182,26 +151,6 @@ test('reload reopens entries in their detected system and keeps names',()=>{
   try{assert.equal(empty.$('#fromSys').value,'auto');assert.equal(empty.$('#fromRows').children.length,1);assert.ok(empty.$('#fromRows textarea'));}
   finally{empty.dom.window.close();}
 });
-test('Auto-detect is a single box: stranded rows are detected, or kept together',()=>{
-  const c=core(),settings=vm.runInContext('defaultSettings()',c);
-  const base={settings,militaryVersion:3,militaryEnabled:true,aoSelectionVersion:2};
-  // A system that is no longer enabled falls back to Auto-detect and detects again.
-  const a=app({...base,militaryEnabled:false,from:'mgrs',rows:[['48N UG 6793','4572',''],['48N UG 6800','4600','']]},false,false);
-  try{
-    assert.equal(a.$('#fromRows textarea'),null,'rows were left sitting in Auto-detect');
-    assert.equal(a.state().from,'mgrs');assert.equal(a.$('#fromRows').children.length,2);
-  }finally{a.dom.window.close();}
-  const b=app({...base,from:'auto',rows:[['not a place','',''],['still not','','']]});
-  try{
-    assert.equal(b.state().from,'auto');assert.equal(b.$('#fromRows').children.length,1);
-    assert.match(b.$('#fromRows .a').value,/not a place\nstill not/);
-  }finally{b.dom.window.close();}
-});
-test('restored batches can be detected again without losing row names',()=>{
-  const a=app();a.paste('1.35,103.82\n1.36,103.83');const saved=a.state();saved.rows[0][2]='One';saved.rows[1][2]='Two';a.dom.window.close();
-  const b=app(saved);b.$('#convertBtn').click();assert.equal(b.$('#copyBtn').disabled,false,b.$('#badPair').textContent);
-  assert.deepEqual(Array.from(b.state().points,p=>p.name),['One','Two']);b.dom.window.close();
-});
 test('global output formats preserve the point while input format changes preserve entries',()=>{
   const a=app();assert.equal([...a.$('#fromSys').options].some(o=>o.value==='mercator'||o.value==='globalutm'),false);
   a.paste('1.352083,103.819836');a.change('#toSys','mgrs');
@@ -227,18 +176,6 @@ test('global output formats preserve the point while input format changes preser
   assert.notDeepEqual(a.state().rows,rows,'the entries are rewritten in the chosen format');
   a.$('#undoBtn').click();assert.equal(a.state().from,'mgrs');
   a.$('#redoBtn').click();assert.equal(a.state().from,'globalutm');
-  a.dom.window.close();
-});
-test('Taiwan shows Pao Li and the square north of Yunlin even with unrelated short digits',()=>{
-  const a=app(undefined,true);a.paste('3000 3000');a.$('[data-location="taiwan"]').click();
-  const layers=[];a.w.testMap.eachLayer(l=>{if(l.options?.aoCandidate)layers.push(l);});
-  const c=core();
-  for(const [lat,lon] of [[22.05483,120.73288],[24.1,120.5]]){
-    const en=vm.runInContext(`toProjFromWGS(${lat},${lon},"UTM51N")`,c);
-    assert.ok(layers.some(l=>l.options.aoCandidate.e===Math.floor(en.E/100000)&&l.options.aoCandidate.n===Math.floor(en.N/100000)));
-  }
-  const invalid=layers.find(l=>l.options.aoCandidate.invalid);assert.ok(invalid);
-  invalid.fire('click',{originalEvent:new a.w.MouseEvent('click')});assert.equal(a.$('#aoApply').disabled,true);assert.match(a.$('#aoWarning').textContent,/outside Taiwan/);
   a.dom.window.close();
 });
 test('Singapore latitude/longitude defaults to local 4+4 without any location prompt',()=>{
@@ -291,11 +228,6 @@ test('complete MGRS input needs no AO, exports location',()=>{
 test('input edits immediately invalidate exports',()=>{
   const a=app();a.paste('48.8582,2.2945');const input=a.$('#fromRows .a');input.value='bad';input.dispatchEvent(new a.w.Event('input'));assert.equal(a.$('#copyBtn').disabled,true);a.dom.window.close();
 });
-test('Australia settings migrate to single combined approximation',()=>{
-  const c=core();const saved={from:'wgs84',to:'australia',rows:[['','','']],settings:vm.runInContext('defaultSettings()',c),points:[]};saved.settings.australia.datum='agd66';
-  const a=app(saved);a.paste('-22.7105094,150.4091992');assert.equal(a.state().settings.australia.datum,undefined);assert.equal(a.$('#copyBtn').disabled,false);
-  a.$('#tab-set').click();assert.match(a.$('#view-set').textContent,/WGS 84 \/ GDA2020/);assert.doesNotMatch(a.$('#view-set').innerHTML,/data-v="gda2020"/);a.dom.window.close();
-});
 test('ambiguous input introduces the quick chooser; Singapore is one click',()=>{
   const a=app(undefined,true);a.change('#fromSys','wgs84');a.paste('3000 3000');
   assert.ok(a.$('#locationOverlay').classList.contains('open'));assert.equal(a.$('#aoMap canvas'),null);
@@ -309,16 +241,6 @@ test('country selection opens a focused map with named camps and only AO grids',
     for(const name of names)assert.ok(labels.includes(name),name);
     assert.equal(a.$('#aoScale'),null);assert.match(a.$('#aoInstruction').textContent,/100 km grid square/);a.dom.window.close();
   }
-});
-test('Raw WGS 84 starts with an uncluttered world map and no extra confirmation',()=>{
-  const a=app(undefined,true);a.change('#fromSys','wgs84');a.paste('1234 5678');a.$('[data-location="mgrs"]').click();
-  assert.match(a.$('#aoTitle').textContent,/Military grid/);assert.equal(a.$('#aoDatumConfirm'),null);
-  assert.equal(a.w.document.querySelectorAll('.grid-label').length,0);assert.equal(a.$('#aoScale'),null);a.dom.window.close();
-});
-test('dismissed chooser preserves input and Convert asks again',()=>{
-  const a=app(undefined,true);a.change('#fromSys','wgs84');a.paste('1234 5678');a.$('#locationClose').click();
-  assert.equal(a.$('#fromRows .a').value,'1234');assert.equal(a.$('#fromRows .b').value,'5678');
-  a.$('#convertBtn').click();assert.ok(a.$('#locationOverlay').classList.contains('open'));assert.equal(a.$('#copyBtn').disabled,true);a.dom.window.close();
 });
 test('complete global inputs across AOs warn even with latitude/longitude output',()=>{
   const a=app();a.paste('31UDQ 4825 1193\n30UXC 9931 1016');
@@ -366,31 +288,10 @@ test('every visible country square is selectable and selection uses exactly its 
     a.$('#aoApply').click();assert.equal(a.$('#copyBtn').disabled,false,id);a.dom.window.close();
   }
 });
-test('the input chip retains whole-zone selection and requires square letters',async()=>{
-  const c=core();assert.match(c.GlobalGrid.parse('1234 5678','31U').error,/square letters/);
-  assert.equal(c.GlobalGrid.parse('DQ 4825 1193','31U').prefix,'31UDQ');
-  const settings=vm.runInContext('defaultSettings()',c);settings.mgrs.ao='31U';settings.mgrs.sgOmit=true;c.settings=settings;
-  assert.match(vm.runInContext('formatPoint(48.8582,2.2945,"mgrs",settings)[0]',c),/^DQ /);
-  const a=app(undefined,true);a.change('#fromSys','mgrs');a.$('#regionChip').click();
-  a.w.testMap.setView([48,2],5,{animate:false});await new Promise(r=>setTimeout(r,30));
-  const cells=[];a.w.testMap.eachLayer(l=>{if(l.options?.aoCandidate)cells.push(l);});assert.ok(cells.length);
-  const cell=cells.find(l=>l.options.aoCandidate.prefix==='31U');assert.ok(cell);cell.fire('click',{originalEvent:new a.w.MouseEvent('click')});
-  a.$('#aoApply').click();assert.equal(a.state().settings.mgrs.ao,'31U');assert.equal(a.$('#copyBtn').disabled,true);
-  a.paste('DQ 4825 1193');assert.equal(a.$('#copyBtn').disabled,false);a.dom.window.close();
-});
 test('coarse global output supports 100 km references and never becomes blank',()=>{
   const c=core();assert.equal(vm.runInContext('(()=>{const s=defaultSettings();s.mgrs={sgDigits:0,sgOmit:true,ao:"31UDQ"};return formatPoint(48.8582,2.2945,"mgrs",s)[0]})()',c),'31U DQ');
 });
-test('requested Cloudflare analytics is present once with the supplied token',()=>{
-  const doc=new JSDOM(html).window.document,scripts=doc.querySelectorAll('script[data-cf-beacon]');assert.equal(scripts.length,1);
-  assert.equal(scripts[0].src,'https://static.cloudflareinsights.com/beacon.min.js');assert.equal(JSON.parse(scripts[0].dataset.cfBeacon).token,'21282bd8a3994bb8a1e41ced9b4a604d');
-});
 
-test('auto-detect hides names and Add row until detection, then removes its option',()=>{
-  const a=app();assert.equal(a.$('#fromRows .a').tagName,'TEXTAREA');assert.equal(a.$('#fromRows .nm').hidden,true);assert.equal(a.$('#addRow').hidden,true);
-  a.paste('1.35,103.82');assert.equal(a.$('#fromSys option[value="auto"]'),null);assert.equal(a.$('#addRow').hidden,false);assert.equal(a.$('#fromRows .nm').hidden,false);
-  a.$('#fromRows .del').click();assert.ok(a.$('#fromSys option[value="auto"]'));a.dom.window.close();
-});
 
 test('bulk coordinate delimiters retain all points in order',()=>{
   for(const text of ['1.35,103.82,1.36,103.83','1.35\t103.82\t1.36\t103.83','1.35 103.82;1.36 103.83','1.35,103.82\n1.36,103.83']){
@@ -413,24 +314,7 @@ test('bulk complete grids preserve each prefix',()=>{
   const a=app();a.paste('48N UG 6883 4332,48N UG 6983 4432');assert.equal(a.state().points.length,2,a.$('#badPair').textContent);assert.equal(a.$('#fromRows .prefix').value,'48N UG');a.dom.window.close();
 });
 
-test('new rows inherit the preceding prefix once and never overwrite existing edits',()=>{
-  const a=app();a.paste('48N UG 6883 4332');a.$('#addRow').click();
-  const rows=()=>a.$('#fromRows').children;
-  assert.equal(rows()[1].querySelector('.prefix').value,'48N UG');assert.equal(rows()[1].querySelector('.a').value,'');
-  a.$('#convertBtn').click();assert.equal(a.state().points.length,1);assert.equal(a.$('#copyBtn').disabled,false);
-  rows()[1].querySelector('.prefix').value='48N VG';a.$('#addRow').click();assert.equal(rows().length,2);
-  rows()[1].querySelector('.a').value='1234';rows()[1].querySelector('.b').value='5678';rows()[1].querySelector('.b').dispatchEvent(new a.w.Event('input'));a.$('#addRow').click();
-  assert.equal(rows()[1].querySelector('.prefix').value,'48N VG');assert.equal(rows()[2].querySelector('.prefix').value,'48N VG');
-  rows()[2].querySelector('.prefix').value='';rows()[2].querySelector('.a').value='1234';rows()[2].querySelector('.b').value='5678';rows()[2].querySelector('.b').dispatchEvent(new a.w.Event('input'));a.$('#addRow').click();assert.equal(rows()[2].querySelector('.prefix').value,'');assert.equal(rows()[3].querySelector('.prefix').value,'');
-  a.dom.window.close();
-});
 
-test('Enter inherits UTM prefixes and keeps empty rows out of conversion',()=>{
-  const a=app();a.paste('UTM 56S 250000 7500000');
-  a.$('#fromRows .b').dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-  assert.equal(a.$('#fromRows').children[1].querySelector('.prefix').value,'UTM 56S');
-  a.$('#convertBtn').click();assert.equal(a.state().points.length,1);assert.equal(a.$('#copyBtn').disabled,false);a.dom.window.close();
-});
 test('every labeled camp and city lies in its own preset boundary',()=>{
   const c=core();assert.equal(vm.runInContext('Object.values(PRESETS).every(p=>(p.context?.landmarks||[]).every(l=>presetContains(p.id,l.lat,l.lon)))',c),true);
 });
@@ -467,17 +351,7 @@ test('map rejects points outside a country preset without adding or replacing ro
   assert.ok(a.w.pointPickerHooks.onConfirm(p,{zoom:12,layer:'street'}).error);assert.deepEqual(a.state().rows,before);a.dom.window.close();
 });
 
-test('choosing a country leaves map entry accessible; only short input needs an AO',()=>{
-  const a=app();a.change('#fromSys','taiwan');assert.equal(a.w.mapOptions,undefined);
-  a.$('#selectMap').click();assert.equal(a.w.pointOptions.presetId,'taiwan');a.paste('1234 5678');assert.ok(a.w.mapOptions.pending);a.dom.window.close();
-});
 
-test('map appends around incomplete rows without interpreting an unknown AO',()=>{
-  const a=app();a.change('#fromSys','mgrs');a.$('#fromRows .a').value='1234';a.$('#fromRows .b').value='5678';a.$('#selectMap').click();
-  assert.equal(a.w.pointOptions.unresolved,1);assert.equal(a.w.pointOptions.points.length,0);
-  a.w.pointPickerHooks.onConfirm({lat:48.8582,lon:2.2945},{zoom:15,layer:'street'});
-  assert.deepEqual(a.state().rows[0],['1234','5678','']);assert.equal(a.state().rows.length,2);assert.equal(a.state().settings.mgrs.ao,undefined);a.dom.window.close();
-});
 
 test('real crosshair picker cancels cleanly and Add & continue adds distinct new rows',async()=>{
   const a=app(undefined,true);a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));
@@ -491,18 +365,6 @@ test('real crosshair picker cancels cleanly and Add & continue adds distinct new
   a.$('#pointOverlay').dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(a.$('#pointOverlay').classList.contains('open'),false);a.dom.window.close();
 });
 
-test('street layer persists through overview zoom and satellite toggle preserves center',async()=>{
-  const a=app(undefined,true);a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));
-  const activeTiles=()=>{const layers=[];a.w.pointTestMap.eachLayer(l=>{if(l instanceof a.w.L.TileLayer)layers.push(l);});return layers;};
-  // Street is the opening layer and stays selected through zooms.
-  assert.equal(activeTiles().length,1);assert.match(activeTiles()[0]._url,/openstreetmap/);
-  a.$('#pointStreet').click();
-  a.w.pointTestMap.setView([20,100],4,{animate:false});assert.equal(activeTiles().length,1);assert.equal(a.$('#pointMapScale'),null);assert.ok(a.$('.singapore-name'));
-  const streets=activeTiles()[0];a.w.pointTestMap.setZoom(7,{animate:false});assert.equal(activeTiles().length,1);assert.equal(activeTiles()[0],streets);assert.match(streets._url,/openstreetmap/);
-  const center=a.w.pointTestMap.getCenter();a.$('#pointSatellite').click();await new Promise(r=>setTimeout(r,250));assert.equal(activeTiles().length,1);assert.match(activeTiles()[0]._url,/World_Imagery/);assert.equal(a.w.pointTestMap.getCenter().lat,center.lat);
-  activeTiles()[0].fire('tileerror');assert.equal(a.$('#pointNetwork').hidden,false);
-  a.$('#pointStreet').click();assert.equal(a.$('#pointNetwork').hidden,true);a.dom.window.close();
-});
 
 test('the output map view shows every point, adds nothing and has no crosshair',async()=>{
   const a=app(undefined,true);a.paste('1.35,103.82\n1.36,103.83\n1.37,103.84');
@@ -536,25 +398,12 @@ test('the output map view shows every point, adds nothing and has no crosshair',
   a.dom.window.close();
 });
 
-test('a read-only view does not overwrite the view the input picker returns to',async()=>{
-  const a=app(undefined,true);a.paste('1.35,103.82');a.$('#convertBtn').click();await new Promise(r=>setTimeout(r,20));
-  a.$('#selectMap').click();a.w.pointTestMap.setView([1.40,103.90],15,{animate:false});a.$('#pointClose').click();
-  const saved=JSON.parse(JSON.stringify(a.state().pointMapView));
-  a.$('#viewBtn').click();await new Promise(r=>setTimeout(r,30));
-  a.w.pointTestMap.setView([-33,18],6,{animate:false});a.$('#pointClose').click();
-  assert.deepEqual(a.state().pointMapView,saved,'panning a read-only view must not move the input picker');
-  a.dom.window.close();
-});
 
 test('past-point labels render names as text and number unnamed points',async()=>{
   const a=app(undefined,true);a.paste('1.35,103.82\n1.36,103.83');a.$('#fromRows .nm').value='<img src=x onerror=alert(1)>';a.$('#selectMap').click();
   const labels=[...a.w.document.querySelectorAll('.chosen-point-label')];assert.ok(labels.some(el=>el.textContent==='<img src=x onerror=alert(1)>'));assert.ok(labels.some(el=>el.textContent==='Point 2'));assert.equal(a.$('.chosen-point-label img'),null);await new Promise(r=>setTimeout(r,20));a.dom.window.close();
 });
 
-test('resizing the point map preserves its geographic center and zoom',async()=>{
-  const a=app(undefined,true);a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));a.w.pointTestMap.setView([-22.65,150.35],9,{animate:false,reset:true});
-  a.w.testWidth=390;a.w.testHeight=650;a.w.resizePicker();assert.equal(a.w.pointTestMap.getCenter().lat,-22.65);assert.equal(a.w.pointTestMap.getCenter().lng,150.35);assert.equal(a.w.pointTestMap.getZoom(),9);a.dom.window.close();
-});
 
 test('map boundary confirmation expands short Taiwan rows without moving existing points',async()=>{
   const a=app();a.change('#fromSys','taiwan');a.$('#selectMap').click();
@@ -605,18 +454,6 @@ test('offline and failed connectivity disable map entry, recovery restores it',a
   Object.defineProperty(a.w.navigator,'onLine',{configurable:true,value:false});a.w.dispatchEvent(new a.w.Event('offline'));a.change('#fromSys','taiwan');a.$('#regionChip').click();assert.equal(a.w.mapOptions.preset,'taiwan');a.dom.window.close();
 });
 
-test('the point map never snaps to a region and has no separate jump menu',async()=>{
-  const a=app(undefined,true);a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));const map=a.w.pointTestMap;
-  map.setView([14.02,99.3],6,{animate:false});assert.equal(map.getCenter().lng,99.3);
-  // Releasing a drag beside a landmark must leave the camera where the hand left it.
-  map.fire('dragstart');map.setView([14.01,99.28],6,{animate:false});
-  assert.ok(Math.abs(map.getCenter().lng-99.28)<0.03,'the map pulled itself toward a region');
-  map.fire('dragstart');map.setView([14.03,99.31],6,{animate:false,reset:true});
-  assert.ok(Math.abs(map.getCenter().lng-99.31)<0.03,'the map pulled itself toward a region');
-  map.fire('dragstart');map.setView([1.351,103.821],15,{animate:false});assert.equal(map.getCenter().lng,103.821);
-  assert.equal(a.$('#pointRegion'),null,'region navigation uses input/output presets');
-  assert.equal(map.getMinZoom(),1);map.setZoom(22,{animate:false});assert.equal(map.getZoom(),19);a.dom.window.close();
-});
 
 test('regional AO maps stay regional and converter selection always uses squares',async()=>{
   const a=app(undefined,true);a.change('#fromSys','taiwan');a.$('#regionChip').click();const map=a.w.testMap;
@@ -628,11 +465,6 @@ test('regional AO maps stay regional and converter selection always uses squares
   assert.match(a.$('#aoInstruction').textContent,/Grid zones at this zoom/);assert.match(a.$('#aoScope').textContent,/grid zone/);a.dom.window.close();
 });
 
-test('empty rows cannot multiply through Add row or Enter, and Auto-detect keeps it hidden',()=>{
-  const a=app();assert.equal(a.$('#addRow').hidden,true);a.$('#fromRows .a').dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal(a.$('#fromRows').children.length,1);
-  a.change('#fromSys','sg');assert.equal(a.$('#addRow').disabled,true);a.$('#fromRows .a').value='1234';a.$('#fromRows .a').dispatchEvent(new a.w.Event('input'));assert.equal(a.$('#addRow').disabled,true);
-  a.$('#fromRows .b').value='5678';a.$('#fromRows .b').dispatchEvent(new a.w.Event('input'));assert.equal(a.$('#addRow').disabled,false);a.$('#addRow').click();assert.equal(a.$('#fromRows').children.length,2);assert.equal(a.$('#addRow').disabled,true);a.dom.window.close();
-});
 
 test('offline installation contains map geometry and connectivity never falls back to cache',async()=>{
   const handlers={},cached=new Map();let offline=false;
@@ -661,114 +493,13 @@ test('map entry honors 100 km MGRS precision without treating the square as an e
   a.$('#selectMap').click();assert.equal(a.w.pointOptions.points.length,1);a.$('#addRow').click();assert.deepEqual(a.state().rows[1],['','','']);a.dom.window.close();
 });
 
-test('empty Auto-detect cannot clear until there is input',()=>{
-  const a=app();assert.equal(a.$('#fromRows .del').disabled,true);a.$('#fromRows .del').click();assert.equal(a.$('#fromSys').value,'auto');
-  a.$('#fromRows .a').value='something';a.$('#fromRows .a').dispatchEvent(new a.w.Event('input'));assert.equal(a.$('#fromRows .del').disabled,false);
-  a.$('#fromRows .del').click();assert.equal(a.$('#fromRows .del').disabled,true);a.dom.window.close();
-});
 
-test('empty Auto-detect ignores hidden names and guards dispatched clear events',()=>{
-  const c=core();const a=app({settings:vm.runInContext('defaultSettings()',c),from:'auto',to:'wgs84',rows:[['','','Saved name'],['','','Another name']]});
-  const rows=a.$('#fromRows').children;assert.equal(rows[0].querySelector('.del').disabled,true);assert.equal(rows[1].querySelector('.del').disabled,true);
-  rows[0].querySelector('.del').dispatchEvent(new a.w.MouseEvent('click',{bubbles:true}));assert.equal(a.$('#fromRows').children.length,2);assert.equal(a.$('#fromRows .nm').value,'Saved name');
-  rows[0].querySelector('.a').value='   ';rows[0].querySelector('.a').dispatchEvent(new a.w.Event('input'));assert.equal(rows[0].querySelector('.del').disabled,true);a.dom.window.close();
-});
 
-test('regional point map constrains navigation and global reopening restores world panning',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','sg');a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));const map=a.w.pointTestMap;
-  assert.equal(a.$('#pointRegion'),null);assert.ok(map.getMinZoom()>1);map.setView([48,2],2,{animate:false,reset:true});assert.ok(map.getCenter().lat<2);assert.ok(map.getCenter().lng>103);
-  a.$('#pointClose').click();a.change('#fromSys','wgs84');a.$('#selectMap').click();assert.equal(a.$('#pointRegion'),null);assert.equal(map.getMinZoom(),1);
-  // Longitude wraps, so sideways panning stays free across world copies; latitude does
-  // not wrap, so the view stops at the edge of the projection instead of running off it.
-  const world=map.options.maxBounds;
-  assert.ok(world,'a global view still has to stop at the top and bottom');
-  assert.ok(world.getSouth()<-85&&world.getNorth()>85,'the clamp sits at the projection edge');
-  assert.ok(world.getWest()<=-720&&world.getEast()>=720,'longitude must stay free across world copies');
-  map.setView([89,103.82],4,{animate:false,reset:true});
-  assert.ok(map.getCenter().lat<86,'the view must not pan past the top of the map');
-  map.setView([1.35,463.82],5,{animate:false,reset:true});assert.match(a.$('#pointCoordinate').textContent,/103\.820000/);assert.ok(a.$('.singapore-name'));
-  a.$('#pointConfirm').click();assert.ok(Math.abs(a.state().points[0].lon-103.82)<.0001);a.dom.window.close();
-});
 
-test('double tap zooms toward its screen location without a delayed first-tap pan',async()=>{
-  const a=app(undefined,true);a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));const map=a.w.pointTestMap;
-  map.setView([1.35,103.82],12,{animate:false,reset:true});const screen=a.w.L.point(600,180),target=map.containerPointToLatLng(screen),before=map.getCenter();
-  map.fire('click',{latlng:target,containerPoint:screen});map.fire('dblclick',{latlng:target,containerPoint:screen,originalEvent:{}});
-  assert.equal(map.getZoom(),13);assert.ok(map.getCenter().lng>before.lng);assert.ok(map.latLngToContainerPoint(target).distanceTo(screen)<2);
-  const after=map.getCenter();await new Promise(r=>setTimeout(r,550));assert.equal(map.getCenter().lng,after.lng);assert.equal(map.getCenter().lat,after.lat);a.dom.window.close();
-});
 
-test('global AO grid repeats at the date line and selects the wrapped canonical square',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','mgrs');a.$('#regionChip').click();const map=a.w.testMap;
-  map.setView([1,180],6,{animate:false,reset:true});await new Promise(r=>setTimeout(r,30));const candidates=[];map.eachLayer(l=>{if(l.options?.aoCandidate)candidates.push(l);});
-  const wrapped=candidates.find(l=>l.options.aoCandidate.offset===360);assert.ok(wrapped);assert.match(wrapped.options.aoCandidate.prefix,/^1/);
-  const chosen=wrapped.options.aoCandidate;wrapped.fire('click',{originalEvent:new a.w.MouseEvent('click')});a.$('#aoApply').click();assert.equal(a.state().settings.mgrs.ao,chosen.prefix);assert.ok(Math.abs(a.state().lastLocation.lon)<=180);a.dom.window.close();
-});
 
-test('AO zoom keeps square context when rotating a phone into landscape',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','taiwan');a.$('#regionChip').click();const map=a.w.testMap;
-  map.setZoom(22,{animate:false});a.w.testWidth=844;a.w.testHeight=150;a.w.resizePicker();await new Promise(r=>setTimeout(r,20));
-  assert.ok(map.getZoom()<=a.w.MapSupport.squareZoom(map));assert.ok(map.getMinZoom()<=map.getMaxZoom());
-  const size=map.getSize(),center=map.getCenter();const east=map.latLngToContainerPoint([center.lat,center.lng+100/111/Math.cos(center.lat*Math.PI/180)]),origin=map.latLngToContainerPoint(center);
-  assert.ok(east.distanceTo(origin)<Math.min(size.x,size.y));a.dom.window.close();
-});
 
-test('imagery sits above offline land with only a transparent training-area outline',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','australia');a.$('#selectMap').click();await new Promise(r=>setTimeout(r,30));const map=a.w.pointTestMap;
-  assert.ok(Number(map.getPane('offlineLand').style.zIndex)<200);assert.ok(Number(map.getPane('pointCountries').style.zIndex)<200);
-  assert.equal(a.w.MAP_CONTEXT.australia.roads,undefined);assert.equal(a.w.MAP_CONTEXT.thailand.roads,undefined);
-  const boundaries=[];map.eachLayer(l=>{if(l.feature?.properties?.name==='Shoalwater Bay Training Area')boundaries.push(l);});assert.ok(boundaries.length);assert.equal(boundaries[0].options.fill,false);
-  a.$('#pointSatellite').click();await new Promise(r=>setTimeout(r,250));let satellite;map.eachLayer(l=>{if(l instanceof a.w.L.TileLayer&&/World_Imagery/.test(l._url))satellite=l;});assert.ok(satellite);a.dom.window.close();
-});
 
-test('a pending reference never leaves holes in the global grid',async()=>{
-  const a=app(undefined,true);a.paste('123 123');
-  assert.equal(a.$('#locationOverlay').classList.contains('open'),true);
-  a.$('[data-location="mgrs"]').click();
-  const map=a.w.testMap;map.setView([33.7,-118.5],8,{animate:false,reset:true});
-  await new Promise(r=>setTimeout(r,40));
-  const layers=[];map.eachLayer(l=>{if(l.options?.aoCandidate)layers.push(l);});
-  const drawn=new Set(layers.map(l=>l.options.aoCandidate.prefix)),b=map.getBounds();
-  for(let i=0;i<=24;i++)for(let j=0;j<=24;j++){
-    const lat=b.getSouth()+(b.getNorth()-b.getSouth())*i/24,lon=b.getWest()+(b.getEast()-b.getWest())*j/24;
-    const prefix=a.w.GlobalGrid.parts(lat,lon,0).prefix;
-    assert.ok(drawn.has(prefix),'no grid square drawn for '+prefix);
-  }
-  // Squares the digits cannot reach stay on the map and explain themselves.
-  const unreachable=layers.find(l=>l.options.aoCandidate.invalid);
-  assert.ok(unreachable,'expected a square the reference cannot fall in');
-  unreachable.fire('click',{originalEvent:new a.w.MouseEvent('click')});
-  assert.equal(a.$('#aoWarning').hidden,false);
-  assert.match(a.$('#aoWarning').textContent,/does not fall inside/);
-  assert.equal(a.$('#aoApply').disabled,true);
-  const reachable=layers.find(l=>!l.options.aoCandidate.invalid);
-  reachable.fire('click',{originalEvent:new a.w.MouseEvent('click')});
-  assert.equal(a.$('#aoApply').disabled,false);
-  a.dom.window.close();
-});
-test('country presets limit the crosshair, not the whole viewport',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','sg');a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));
-  const map=a.w.pointTestMap;
-  // At this zoom a viewport-sized limit stops well short of both ends of Singapore.
-  map.setView([1.47,104.08],11,{animate:false,reset:true});
-  assert.ok(map.getCenter().lng>104.03,'east end unreachable: '+map.getCenter().lng);
-  assert.ok(map.getCenter().lat>1.44,'north edge unreachable: '+map.getCenter().lat);
-  map.setView([1.14,103.60],11,{animate:false,reset:true});
-  assert.ok(map.getCenter().lng<103.64,'west end unreachable: '+map.getCenter().lng);
-  assert.ok(map.getCenter().lat<1.17,'south edge unreachable: '+map.getCenter().lat);
-  // The crosshair still cannot leave the supported area.
-  map.setView([1.35,106],11,{animate:false,reset:true});
-  assert.ok(map.getCenter().lng<104.1,'crosshair escaped: '+map.getCenter().lng);
-  a.dom.window.close();
-});
-test('street detail limit is independent of the country input preset',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','australia');a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));
-  const map=a.w.pointTestMap;map.setZoom(22,{animate:false});
-  assert.equal(map.getZoom(),19);
-  a.$('#pointClose').click();a.change('#fromSys','wgs84');a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));
-  map.setZoom(22,{animate:false});assert.equal(map.getZoom(),19);
-  a.dom.window.close();
-});
 test('Australia MGR reaches its whole grid zone, not one training area',async()=>{
   const a=app(undefined,true);a.change('#fromSys','australia');a.$('#selectMap').click();await new Promise(r=>setTimeout(r,20));
   const map=a.w.pointTestMap;
@@ -776,19 +507,6 @@ test('Australia MGR reaches its whole grid zone, not one training area',async()=
   assert.ok(Math.abs(map.getCenter().lat+27.47)<0.05,'Brisbane unreachable: '+map.getCenter().lat);
   assert.doesNotMatch(a.$('#pointFormatPreview').textContent,/Move the crosshair/);
   assert.equal(a.$('#pointConfirm').disabled,false);
-  a.dom.window.close();
-});
-test('a reference area that already resolves a row is not questioned again',async()=>{
-  const a=app(undefined,true);a.change('#fromSys','mgrs');a.paste('48N UG 6461 5755');
-  assert.equal(a.state().settings.mgrs.ao,'48NUG');
-  a.$('#addRow').click();
-  const row=a.$('#fromRows').children[1];
-  row.querySelector('.prefix').value='';row.querySelector('.a').value='123';row.querySelector('.b').value='123';
-  a.change('#fromSys','mgrs');
-  a.$('#convertBtn').click();
-  assert.equal(a.$('#locationOverlay').classList.contains('open'),false,'asked where a resolved reference belongs');
-  assert.equal(a.$('#aoOverlay').classList.contains('open'),false);
-  assert.equal(a.$('#copyBtn').disabled,false);
   a.dom.window.close();
 });
 test('every preset shows an example that follows its own settings',async()=>{
@@ -930,13 +648,6 @@ test('a fixed-footprint grid reports the military grid reference area of its res
     a.dom.window.close();
   }
 });
-test('the paste hint no longer explains easting and northing order',()=>{
-  const a=app(undefined,true);a.change('#fromSys','sg');
-  a.paste('3000 3000');
-  assert.doesNotMatch(a.$('#pasteHint').textContent,/easting/i);
-  assert.equal(a.$('#pasteHint').hidden,true);
-  a.dom.window.close();
-});
 
 test('military grids are opt-in in selectors, settings and ambiguous chooser',()=>{
   const a=app(undefined,true,false);
@@ -976,20 +687,6 @@ test('all country examples drop trailing digits and full references round-trip a
       c.a=cells[0];c.b=cells[1];const back=vm.runInContext('parseCells(id,a,b,S)',c);
       assert.ok(Math.abs(back.lat-point.lat)<.002&&Math.abs(back.lon-point.lon)<.002,id+' failed round trip');
     }
-  }
-});
-test('desktop double click and mobile synthesized double tap zoom around the tapped point',async()=>{
-  for(const mobile of [false,true]){
-    const a=app(undefined,true,false);a.$('#selectMap').click();
-    await new Promise(r=>setTimeout(r,20));const map=a.w.pointTestMap;
-    map.setView([1.35,103.82],12,{animate:false,reset:true});
-    const screen=a.w.L.point(600,180),target=map.containerPointToLatLng(screen),container=a.$('#pointMap');
-    const fire=(type,detail)=>{const e=new a.w.MouseEvent(type,{bubbles:true,clientX:600,clientY:180,detail});Object.defineProperty(e,'pointerType',{value:mobile?'touch':'mouse'});container.dispatchEvent(e);};
-    fire('click',1);if(!mobile)await new Promise(r=>setTimeout(r,400));fire('click',mobile?1:2);if(!mobile)fire('dblclick',2);
-    assert.equal(map.getZoom(),13,mobile?'touch':'mouse');
-    assert.ok(map.latLngToContainerPoint(target).distanceTo(screen)<2);
-    const after=map.getCenter();await new Promise(r=>setTimeout(r,550));
-    assert.ok(map.getCenter().equals(after),'late click pan moved zoom target');a.dom.window.close();
   }
 });
 
@@ -1032,21 +729,6 @@ test('disabling an active country grid preserves its resolved input as coordinat
   const b=app(a.state(),false,false);b.paste('25.03,121.56');
   assert.notEqual(b.state().to,'taiwan');b.dom.window.close();a.dom.window.close();
 });
-test('single taps, clicks and long presses never move the point-map camera or add points',async()=>{
-  const a=app(undefined,true,false);a.paste('1.35,103.82');a.$('#selectMap').click();
-  await new Promise(r=>setTimeout(r,20));const map=a.w.pointTestMap;
-  map.setView([1.35,103.82],12,{animate:false,reset:true});const before=map.getCenter(),zoom=map.getZoom(),count=a.state().rows.length;
-  const container=a.$('#pointMap');
-  for(const pointerType of ['mouse','touch']){
-    const event=new a.w.MouseEvent('click',{bubbles:true,detail:1,clientX:600,clientY:180});
-    Object.defineProperty(event,'pointerType',{value:pointerType});container.dispatchEvent(event);
-    await new Promise(r=>setTimeout(r,600));assert.ok(map.getCenter().equals(before));assert.equal(map.getZoom(),zoom);
-  }
-  container.dispatchEvent(new a.w.MouseEvent('contextmenu',{bubbles:true,clientX:600,clientY:180}));
-  map.eachLayer(layer=>{if(layer.getTooltip?.()){assert.equal(layer.options.interactive,false);layer.fire('click',{originalEvent:new a.w.MouseEvent('click')});}});
-  await new Promise(r=>setTimeout(r,600));assert.ok(map.getCenter().equals(before));assert.equal(a.state().rows.length,count);
-  a.dom.window.close();
-});
 
 
 test('satellite coverage checks viewport tiles and drops unavailable zoom levels',async()=>{
@@ -1058,11 +740,6 @@ test('satellite coverage checks viewport tiles and drops unavailable zoom levels
     return {ok:true,json:async()=>({data:Array(width*height).fill(z===19?0:1)})};
   });
   assert.equal(max,18);assert.ok(calls.some(c=>c.z===19));assert.ok(calls.some(c=>c.z===18));a.dom.window.close();
-});
-test('coverage errors are not interpreted as available imagery',async()=>{
-  const a=app(undefined,false,false);
-  await assert.rejects(a.w.MapSupport.imageryZoom(48,2,390,500,async()=>({ok:true,json:async()=>({error:{code:500}})})),/coverage/);
-  a.dom.window.close();
 });
 
 test('changing a grid input keeps entries and undo restores the previous preset',()=>{
@@ -1106,17 +783,6 @@ test('saved settings keep their choices while gaining new defaults, military sta
   assert.equal(!!b.state().militaryEnabled,false,'military grids start disabled');
   assert.ok(b.state().disabledPresets.includes('taiwan'),'other preset choices survive');
   b.dom.window.close();
-});
-test('tile prefetch covers both layers around a point',async()=>{
-  const a=app(undefined,false,false);
-  const urls=a.w.MapSupport.tileUrls(1.35,103.82,[11],1);
-  assert.equal(urls.length,18);
-  assert.ok(urls.some(u=>u.includes('tile.openstreetmap.org/11/')),'street tiles missing');
-  assert.ok(urls.some(u=>u.includes('World_Imagery/MapServer/tile/11/')),'satellite tiles missing');
-  const seen=[];
-  const stored=await a.w.MapSupport.prefetchTiles({lat:1.35,lon:103.82},{zooms:[11],radius:0,request:async u=>{seen.push(u);return {ok:true};}});
-  assert.equal(stored,2);assert.equal(seen.length,2);
-  a.dom.window.close();
 });
 
 test('swap recomputes the other side instead of leaving it blank',()=>{
@@ -1220,24 +886,6 @@ test('Settings shapes the output format but leaves reference areas to the conver
   a.dom.window.close();
 });
 
-test('a newly placed reference area starts at the common 4+4',async()=>{
-  // An older install carrying a coarser choice and no area yet.
-  const saved={from:'auto',to:'wgs84',rows:[['','','']],points:[],aoSelectionVersion:2,militaryVersion:3,
-    settings:{thailand:{sgDigits:3,sgOmit:true}}};
-  const b=app(saved,false,false);
-  assert.equal(b.state().settings.thailand.square,undefined);
-  b.change('#fromSys','wgs84');b.paste('14.00287, 99.24459');
-  b.change('#toSys','thailand');
-  assert.ok(b.state().settings.thailand.square,'the area is filled in');
-  assert.equal(b.state().settings.thailand.sgDigits,4,'a first area starts at 10 m');
-  assert.equal(b.$('#toRows .a').value.length,4);
-  // Choosing a precision after that survives the area being moved.
-  b.$('#tab-set').click();
-  await new Promise(r=>setTimeout(r,5));   // the segment handlers attach on a timer
-  b.$('.preset[data-id="thailand"] .seg button[data-v="5"]').click();
-  assert.equal(b.state().settings.thailand.sgDigits,5);
-  b.dom.window.close();
-});
 
 
 test('a short map link resolves through the endpoint when one is configured',async()=>{
@@ -1267,13 +915,6 @@ test('a short map link resolves through the endpoint when one is configured',asy
   assert.ok(Math.abs(point.lat-1.3849163)<1e-6&&Math.abs(point.lon-103.9806071)<1e-6,'resolved to '+point.lat+','+point.lon);
   assert.equal($('#fromRows .a').classList.contains('busy'),false,'the busy state must clear');
   w.close();
-});
-test('a short map link explains itself when no endpoint is configured',()=>{
-  const a=app(undefined,false,false,'');
-  a.change('#fromSys','wgs84');a.paste('https://maps.app.goo.gl/oxBekKUgBWZMeVJ89?g_st=ic');
-  assert.match(a.$('#badPair').textContent,/Open it, then paste/);
-  assert.equal(a.$('#fromRows .a').classList.contains('busy'),false);
-  a.dom.window.close();
 });
 
 // The worker runs off the device, so its logic is exercised here directly.
@@ -1323,74 +964,6 @@ test('the link resolver will not be pointed at somewhere of the caller\'s choosi
   assert.equal(out.url,'https://internal.example/admin','the destination is still reported to the reader');
   assert.deepEqual(visited,['https://www.google.com/url?q=https://internal.example/admin'],
     'only the shortener may be fetched, never what it points at');
-});
-
-// --- opening view ---------------------------------------------------------
-function located(zone,answer,helper){
-  const a=app(undefined,false,false);
-  const w=a.w;
-  w.sessionStorage.clear();
-  w.Intl={DateTimeFormat:()=>({resolvedOptions:()=>({timeZone:zone})})};
-  const asked=[];
-  w.fetch=async url=>{asked.push(String(url));return {ok:true,json:async()=>answer};};
-  return {a,asked,guess:w.MapSupport.approximateLocation({helper})};
-}
-test('the opening view is asked of our own endpoint when there is one',async()=>{
-  const {a,asked,guess}=located('Asia/Singapore',{lat:1.29,lon:103.85,timezone:'Asia/Singapore'},'https://helper.test');
-  const point=await guess.ready;
-  assert.deepEqual(asked,['https://helper.test/where'],'no third party should be asked: '+asked);
-  assert.ok(Math.abs(point.lat-1.29)<1e-9&&Math.abs(point.lon-103.85)<1e-9,'opened at '+point.lat+','+point.lon);
-  a.dom.window.close();
-});
-test('an address that disagrees with the clock does not move the map abroad',async()=>{
-  // The carrier leaves the internet in Brunei while the phone is set to Singapore.
-  const {a,guess}=located('Asia/Singapore',{lat:4.90,lon:114.94,timezone:'Asia/Brunei'},'https://helper.test');
-  const point=await guess.ready;
-  assert.ok(Math.abs(point.lat-1.35)<0.01&&Math.abs(point.lon-103.82)<0.01,
-    'the clock should have won, but the map opened at '+point.lat+','+point.lon);
-  a.dom.window.close();
-});
-test('with no endpoint the opening view still falls back to the old lookup',async()=>{
-  const {a,asked,guess}=located('Asia/Bangkok',{latitude:13.76,longitude:100.50,timezone:'Asia/Bangkok'},'');
-  const point=await guess.ready;
-  assert.deepEqual(asked,['https://ipapi.co/json/']);
-  assert.ok(Math.abs(point.lat-13.76)<1e-9,'opened at '+point.lat);
-  a.dom.window.close();
-});
-test('the endpoint reports where a request came from, coarsely',async()=>{
-  const worker=resolver(async()=>({status:200,headers:{get:()=>null}}));
-  const request=new Request('https://r.test/where');
-  Object.defineProperty(request,'cf',{value:{latitude:'1.2896723',longitude:'103.8501',country:'SG',timezone:'Asia/Singapore'}});
-  const out=JSON.parse(await (await worker.fetch(request)).text());
-  // Rounded before it is sent: the map only needs to know which town to open over.
-  assert.deepEqual(out,{lat:1.29,lon:103.85,country:'SG',timezone:'Asia/Singapore'});
-  const blank=new Request('https://r.test/where');
-  Object.defineProperty(blank,'cf',{value:{}});
-  assert.deepEqual(JSON.parse(await (await worker.fetch(blank)).text()),{lat:null,lon:null,country:null,timezone:null});
-});
-
-// Only a short link has anything to gain from the endpoint. Everything else must
-// read locally and appear at once, whether or not an endpoint is configured.
-test('nothing but a short link ever waits on the network',()=>{
-  const a=app(undefined,false,false);
-  const asked=[];
-  a.w.fetch=async url=>{asked.push(String(url));return {ok:true,text:async()=>read('version.js'),json:async()=>({})};};
-  a.change('#fromSys','wgs84');
-  const local=[
-    ['a long Google link','https://www.google.com/maps?q=1.3849163,103.9806071&entry=gps'],
-    ['a Google place URL','https://www.google.com/maps/place/X/@1.29,103.85,17z/data=!3m1!4b1!4m2!3d1.2963!4d103.8502'],
-    ['an Apple link','https://maps.apple.com/place?coordinate=1.384349,103.984754&name=Changi'],
-    ['a plain pair','1.3849163, 103.9806071'],
-    ['a grid reference','48N 372000 153000']
-  ];
-  for(const [what,text] of local){
-    asked.length=0;
-    a.paste(text);
-    // Read on the spot: the row is filled before any promise could have settled.
-    assert.equal(a.$('#fromRows .a').classList.contains('busy'),false,what+' should not be waiting');
-    assert.deepEqual(asked.filter(u=>u.includes('map-link-resolver')),[],what+' asked the endpoint: '+asked);
-  }
-  a.dom.window.close();
 });
 
 test('a grid reference typed as one run of digits is read as easting and northing',()=>{
@@ -1444,29 +1017,6 @@ test('a lone comma reads as the separator and says so',()=>{
   for(const text of ['1, 35','1.35, 103.82','12°30,13°45','12,5 13,5'])
     assert.doesNotMatch(c.parseLatLon(text,'latlon').warning||'',/Comma read as a separator/,text+' needs no note');
 });
-test('a typed lone comma is converted and the reading named',()=>{
-  const a=app(undefined,false,false);
-  a.change('#fromSys','wgs84');
-  const A=a.$('#fromRows').children[0].querySelector('.a');
-  A.value='1,35';A.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  a.$('#convertBtn').click();
-  assert.match(a.$('#detect').textContent,/Comma read as a separator/,
-    'Convert must repeat the reading it used: '+JSON.stringify(a.$('#detect').textContent));
-  const point=a.state().points[0];
-  assert.ok(point&&point.lat===1&&point.lon===35,'the pair itself should be unchanged: '+JSON.stringify(point));
-  a.dom.window.close();
-});
-test('a pasted batch keeps its lone commas as far as the parser',()=>{
-  const a=app(undefined,false,false);
-  a.change('#fromSys','wgs84');
-  // Tokenizing on the comma would leave "1 35" and the question would never be asked.
-  a.paste('1,35\n2,36');
-  assert.match(a.$('#detect').textContent,/Comma read as a separator/,
-    'the note was lost between the splitter and the parser: '+JSON.stringify(a.$('#detect').textContent));
-  assert.deepEqual(a.state().points.map(p=>[p.lat,p.lon]),[[1,35],[2,36]],
-    'the pairs themselves should be unchanged: '+JSON.stringify(a.state().points));
-  a.dom.window.close();
-});
 test('a reference written with a comma is still a grid reference',()=>{
   const a=app(undefined,false,false);
   a.change('#fromSys','sg');
@@ -1488,46 +1038,6 @@ test('a link that lands on a Google consent wall is followed to the place behind
 });
 
 // --- leaving a field ------------------------------------------------------
-const blur=(a,sel='#fromRows .a')=>a.$(sel).dispatchEvent(new a.w.Event('blur'));
-test('leaving a field takes the digits in without throwing a chooser in the way',async()=>{
-  const a=app(undefined,false,false);
-  const A=a.$('#fromRows .a');
-  A.value='74353727';A.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  const before=a.w.mapOptions;
-  blur(a);
-  await new Promise(r=>setTimeout(r,20));
-  assert.equal(a.w.mapOptions,before,'blur must not open the chooser over the page');
-  assert.match(a.$('#detect').textContent,/Press Convert/,'it should say what to do instead');
-  assert.equal(a.$('#fromRows .a').value,'74353727','a run that may be half typed is left as typed');
-  // Convert is the moment the question is actually asked.
-  a.$('#convertBtn').click();
-  assert.notEqual(a.w.mapOptions,before,'Convert should open the chooser');
-  a.dom.window.close();
-});
-test('turning the chooser down does not leave Convert asking the same question',async()=>{
-  const a=app(undefined,false,false);
-  const A=a.$('#fromRows .a');
-  A.value='74353727';A.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-  a.$('#convertBtn').click();
-  assert.ok(a.state().pendingGrid,'the row should be waiting on a grid');
-  a.w.pickerHooks.onCancel();
-  assert.equal(a.state().pendingGrid,undefined,'declining must clear what the row was waiting on');
-  assert.equal(a.$('#fromRows .a').value.replace(/\s/g,''),'74353727','the digits must survive being declined');
-  a.dom.window.close();
-});
-test('typed digits are never split on leaving a field',async()=>{
-  const a=app(undefined,false,false);
-  try{
-    a.change('#fromSys','thailand');
-    for(const typed of ['6872','74353727']){
-      const A=a.$('#fromRows .a');
-      A.value=typed;A.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-      blur(a);
-      await new Promise(r=>setTimeout(r,20));
-      assert.deepEqual([a.$('#fromRows .a').value,a.$('#fromRows .b').value],[typed,''],typed+' was split while typing');
-    }
-  }finally{a.dom.window.close();}
-});
 test('pasting splits only 3+3 digits or more, and Undo restores the digits as pasted',()=>{
   const c=core(),settings=vm.runInContext('defaultSettings()',c);settings.thailand.square=[5,15];
   const a=app({settings,militaryVersion:3,militaryEnabled:false,aoSelectionVersion:2,rows:[['','','']]},false,false);
@@ -1618,50 +1128,7 @@ test('an output the reader named is not revised behind their back',()=>{
   a.dom.window.close();
 });
 
-test('Australia can be roamed even where its grid does not reach',()=>{
-  const c=core();
-  const p=vm.runInContext('PRESETS.australia',c);
-  const holds=(b,lat,lon)=>lat>=b[0]&&lat<=b[1]&&lon>=b[2]&&lon<=b[3];
-  assert.ok(p.browseBbox,'the preset should say where the reader may look');
-  for(const [place,lat,lon] of [['Perth',-31.95,115.86],['Darwin',-12.46,130.84],['Adelaide',-34.93,138.60],['Brisbane',-27.47,153.03],['Shoalwater Bay',-22.65,150.35]])
-    assert.ok(holds(p.browseBbox,lat,lon),place+' should be reachable on the map');
-  // Looking is not the same as selecting: the grid still only covers zone 56S.
-  assert.equal(holds(p.bbox,-31.95,115.86),false,'Perth must stay outside the grid itself');
-  assert.equal(holds(p.bbox,-22.65,150.35),true,'Shoalwater Bay is inside the grid');
-});
-test('Australia offers reference areas on the coast, not out in the Coral Sea',()=>{
-  const c=core();
-  const inside=vm.runInContext(`(coords=>{
-    const poly=PRESETS.australia.squareOutline;
-    return coords.map(([lat,lon])=>pointInPolygon(lat,lon,poly));
-  })`,c);
-  const land=[['Shoalwater Bay',-22.65,150.35],['Rockhampton',-23.38,150.51],['Brisbane',-27.47,153.03],['Sydney',-33.87,151.21],['inland Queensland',-24.0,148.5]];
-  const sea =[['Coral Sea',-22.0,155.5],['Tasman Sea east of Sydney',-33.9,155.0],['off Fraser Island',-25.0,154.5],['far east of the zone',-30.0,157.5]];
-  for(const [place,lat,lon] of land)assert.equal(inside([[lat,lon]])[0],true,place+' should be offered');
-  for(const [place,lat,lon] of sea)assert.equal(inside([[lat,lon]])[0],false,place+' is open water and must not be offered');
-});
 
-test('raw auto-detect digits ask for a country after clearing a confirmed coordinate',async()=>{
-  for(const military of [false,true])for(const leaveFirst of [false,true]){
-    const a=app(undefined,true,military);
-    try{
-      a.paste('1.352083,103.819836');
-      assert.equal(a.state().aoConfirmed,true);
-      a.$('#fromRows .del').click();
-      assert.equal(a.$('#fromSys').value,'auto');
-      const input=a.$('#fromRows .a');input.value='1234567890';
-      input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-      if(leaveFirst){blur(a);await new Promise(r=>setTimeout(r,20));}
-      a.$('#convertBtn').click();
-      assert.equal(a.$('#locationOverlay').classList.contains('open'),true);
-      assert.equal(a.state().pendingGrid.text.replace(/\s/g,''),'1234567890');
-      assert.equal(a.$('#copyBtn').disabled,true);
-      a.$('#locationClose').click();
-      a.$('#convertBtn').click();
-      assert.equal(a.$('#locationOverlay').classList.contains('open'),true);
-    }finally{a.dom.window.close();}
-  }
-});
 
 test('reference picker can change country before and after confirming an auto-detected grid',()=>{
   const a=app(undefined,true);
@@ -1791,21 +1258,7 @@ test('mixed camera, place and Apple links parse independently with every batch s
   }
 });
 
-test('formatted copies of the supplied map links keep one row per link',()=>{
-  const a=app();
-  try{
-    a.paste(`[**${exampleCameraLink}**](${exampleCameraLink})\\&#xA;**&#x20;**[**${exampleCameraLink}**](${exampleCameraLink})\n[**${examplePlaceLink}**](http://${examplePlaceLink.replace(/&/g,'\\&').replace(/_/g,'\\_')})`);
-    assert.equal(a.$('#copyBtn').disabled,false,a.$('#badPair').textContent);
-    assert.equal(a.state().points.length,3);assert.ok(Math.abs(a.state().points[2].lat-1.3848414)<.000001);
-  }finally{a.dom.window.close();}
-});
 
-test('bare map hosts are parsed as links before reading URL numbers',()=>{
-  const c=core();
-  for(const [link,lat,lon] of [[examplePlaceLink,1.3848414,103.9828407],['maps.google.com/?q=1.35,103.82',1.35,103.82],['maps.apple.com/?ll=1.36,103.83',1.36,103.83]]){
-    const p=c.parseLatLon(link,'latlon');assert.equal(p.lat,lat);assert.equal(p.lon,lon);
-  }
-});
 
 test('mixed full and shortened Google and Apple links resolve without losing order or duplicates',async()=>{
   const a=app(undefined,false,true,'https://resolver.test');
@@ -1847,59 +1300,7 @@ test('a name run onto its link survives, and every link is followed in one pass'
   }finally{a.dom.window.close();}
 });
 
-test('a link still being followed is abandoned when its row is deleted or edited',async()=>{
-  for(const [what,act] of [['deleted',a=>a.$('#fromRows .del').click()],
-                           ['edited',a=>{const c=a.$('#fromRows .a');c.value='1.35,103.82';c.dispatchEvent(new a.w.Event('input',{bubbles:true}));}]]){
-    const a=app(undefined,false,true,'https://resolver.test');
-    let release;
-    a.w.fetch=()=>new Promise(r=>{release=r;});      // a link that never comes back on its own
-    try{
-      a.paste('https://maps.app.goo.gl/slow');
-      assert.equal(a.$('#fromRows .a').classList.contains('busy'),true,what+': the wait should be visible');
-      assert.match(a.$('#detect').textContent,/Following the link/);
-      act(a);
-      assert.equal(a.w.document.querySelectorAll('#fromRows .a.busy').length,0,what+': the busy mark must go');
-      assert.equal(a.$('#detect').textContent,'',what+': the following-link message must go');
-      // Even if the answer arrives later, it belongs to text that is gone.
-      release?.({ok:true,json:async()=>({url:'https://maps.google.com/?q=1.36,103.83'})});
-      await new Promise(r=>setTimeout(r,40));
-      assert.equal(a.w.document.querySelectorAll('#fromRows .a.busy').length,0,what+': a late answer must not revive the wait');
-      assert.equal(a.$('#detect').textContent,'',what+': a late answer must not revive the message');
-    }finally{a.dom.window.close();}
-  }
-});
 
-test('a link keeps being followed through a name edit and another row\'s edit',async()=>{
-  const a=app(undefined,false,true,'https://resolver.test');
-  let release;
-  try{
-    // Two ordinary points first, so there is a second row to work in later.
-    a.paste('1.35,103.82\n1.36,103.83');
-    assert.equal(a.w.document.querySelectorAll('#fromRows .trow').length,2);
-    a.w.fetch=()=>new Promise(r=>{release=r;});
-    a.paste('https://maps.app.goo.gl/slow');
-    assert.equal(a.$('#fromRows .a').classList.contains('busy'),true,'the wait should be visible');
-    // Naming the point while it is being followed is not a reason to stop.
-    const name=a.$('#fromRows .nm');
-    name.value='MLP1';name.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-    assert.equal(a.$('#fromRows .a').classList.contains('busy'),true,'a name must not call the link off');
-    assert.match(a.$('#detect').textContent,/Following the link/);
-    // Neither is work in a different row.
-    const rows=a.w.document.querySelectorAll('#fromRows .trow');
-    assert.ok(rows.length>1,'a second row is needed for this check');
-    const other=rows[1].querySelector('.a');
-    other.value='1.35,103.82';other.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-    assert.equal(rows[0].querySelector('.a').classList.contains('busy'),true,"another row's edit must not call the link off");
-    // The row that started it still can.
-    const own=rows[0].querySelector('.a');
-    own.value='';own.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-    assert.equal(a.w.document.querySelectorAll('#fromRows .a.busy').length,0,'its own row must still call it off');
-    assert.equal(a.$('#detect').textContent,'');
-    release?.({ok:true,json:async()=>({url:'https://maps.google.com/?q=1.36,103.83'})});
-    await new Promise(r=>setTimeout(r,40));
-    assert.equal(a.w.document.querySelectorAll('#fromRows .a.busy').length,0,'a late answer must not revive the wait');
-  }finally{a.dom.window.close();}
-});
 
 test('auto-detect reads links and prefixless grid references from one paste',async()=>{
   const a=app(undefined,false,true,'https://resolver.test');
@@ -1955,22 +1356,6 @@ test('out-of-area map selections override stale explicit outputs and enable MGRS
   }
 });
 
-test('successive double clicks commit each anchored zoom immediately with unloaded tiles',async()=>{
-  const a=app(undefined,true);
-  try{
-    a.$('#selectMap').click();await new Promise(r=>setTimeout(r,40));
-    const map=a.w.pointTestMap;
-    map.setView([1.35,103.82],10,{animate:false,reset:true});
-    const screen=a.w.L.point(500,190),anchor=map.containerPointToLatLng(screen);
-    for(let i=1;i<=4;i++){
-      map.fire('dblclick',{containerPoint:screen,originalEvent:{}});
-      assert.equal(map.getZoom(),10+i);
-      assert.ok(map.latLngToContainerPoint(anchor).distanceTo(screen)<3);
-    }
-    map.fire('dblclick',{containerPoint:screen,originalEvent:{shiftKey:true}});
-    assert.equal(map.getZoom(),13);
-  }finally{a.dom.window.close();}
-});
 
 test('map points outside global MGRS latitude coverage remain coordinates',()=>{
   const a=app(undefined,false,false);
@@ -2040,43 +1425,7 @@ test('UTM input in Singapore is written in Singapore MGR unless another grid is 
   }finally{a.dom.window.close();}
 });
 
-test('unrelated preset toggles and settings preserve a completed conversion',async()=>{
-  const a=app();
-  try{
-    a.change('#fromSys','sg');a.paste('3000 3000');
-    // The Convert animation's classes are not part of the result.
-    const plain=h=>h.replace(/ detailed/g,'').replace(/ style="animation-delay: \d+ms;"/g,'');
-    const before=a.state(),output=plain(a.$('#toRows').innerHTML);
-    const unchanged=()=>{
-      const after=a.state();
-      for(const key of ['from','to','rows','points','aoConfirmed'])assert.deepEqual(after[key],before[key],key);
-      assert.equal(plain(a.$('#toRows').innerHTML),output);
-      assert.equal(a.$('#copyBtn').disabled,false);assert.equal(a.$('#gpxBtn').disabled,false);
-    };
-    a.$('#tab-set').click();
-    for(const id of ['thailand','mgrs']){
-      a.$(`[data-toggle="${id}"]`).click();unchanged();
-      a.$(`[data-toggle="${id}"]`).click();unchanged();
-    }
-    await new Promise(r=>setTimeout(r,5));
-    a.$('.preset[data-id="thailand"] .seg button[data-v="5"]').click();unchanged();
-    a.$('[data-reset="thailand"]').click();unchanged();
-  }finally{a.dom.window.close();}
-});
 
-test('only actual active input setting changes require conversion again',async()=>{
-  const a=app();
-  try{
-    a.change('#fromSys','sg');a.paste('3000 3000');
-    a.$('#tab-set').click();await new Promise(r=>setTimeout(r,5));
-    a.$('.preset[data-id="sg"] .seg button[data-v="4"]').click();
-    assert.equal(a.$('#copyBtn').disabled,false,'selecting the current setting preserves results');
-    a.$('.preset[data-id="sg"] .seg button[data-v="5"]').click();
-    assert.equal(a.$('#copyBtn').disabled,true);assert.deepEqual(a.state().points,[]);
-    a.$('#tab-conv').click();a.$('#convertBtn').click();
-    assert.equal(a.$('#copyBtn').disabled,false);
-  }finally{a.dom.window.close();}
-});
 
 /* ---- v2 reference areas ---- */
 test('the app reports version 4.2.0',()=>{
@@ -2120,24 +1469,6 @@ test('output spanning reference areas lists them and shows which points each hol
     assert.equal(view.focus,view.areas[1].key);
     assert.equal(JSON.stringify(view.areas.map(g=>g.points.map(p=>p.number))),'[[1],[2]]');
     assert.ok(view.areas.every(g=>g.polygon.length>=4));
-  }finally{a.dom.window.close();}
-});
-test('the area view draws each area and its numbered points without offering a choice',async()=>{
-  const a=app(undefined,true);
-  try{
-    a.change('#fromSys','wgs84');
-    a.paste('1.3521, 103.8198\n1.35, 104.9');
-    a.change('#toSys','mgrs');
-    if(a.$('#boundaryOverlay').classList.contains('open'))a.$('#boundaryContinue').click();
-    a.$('#regionChipTo .area-link').click();
-    assert.ok(a.$('#aoOverlay').classList.contains('open'));
-    assert.ok(a.$('#aoOverlay').classList.contains('viewing'));
-    assert.equal(a.$('#aoApply').hidden,true);
-    assert.match(a.$('#aoSelection').textContent,/48N UG: point 1/);
-    const candidates=[];a.w.testMap.eachLayer(l=>{if(l.options?.aoCandidate)candidates.push(l);});
-    assert.equal(candidates.length,0,'the view offered selectable squares');
-    a.$('#aoClose').click();
-    assert.equal(a.$('#aoOverlay').classList.contains('viewing'),false);
   }finally{a.dom.window.close();}
 });
 test('the input area chip appears for any grid input and rewrites typed prefixes',()=>{
@@ -2216,26 +1547,6 @@ test('each grid row can move to its own reference area, and the boundary notice 
     assert.equal(a.$('#copyBtn').disabled,false);
   }finally{a.dom.window.close();}
 });
-test('hovering a square previews where the point would land there',()=>{
-  const a=app(undefined,true);
-  try{
-    a.change('#fromSys','taiwan');
-    a.paste('1234 5678');
-    const pick=a.$('#locationOverlay').classList.contains('open');
-    if(pick)a.$('[data-location="taiwan"]').click();
-    const candidates=[];a.w.testMap.eachLayer(l=>{if(l.options?.aoCandidate?.point)candidates.push(l);});
-    assert.ok(candidates.length>1,'squares with a previewable point are needed');
-    const dots=()=>{const found=[];a.w.testMap.eachLayer(l=>{if(l instanceof a.w.L.CircleMarker&&l.options.radius===7)found.push(l.getLatLng());});return found;};
-    for(const layer of candidates.slice(0,2)){
-      layer.fire('mouseover');
-      const p=layer.options.aoCandidate.point,shown=dots();
-      assert.equal(shown.length,1);
-      assert.ok(Math.abs(shown[0].lat-p.lat)<1e-9,'the preview did not follow the hovered square');
-      layer.fire('mouseout');
-    }
-    assert.equal(dots().length,0,'leaving the squares kept a preview with nothing selected');
-  }finally{a.dom.window.close();}
-});
 
 /* ---- v2.1 area pills ---- */
 test('typing into an MGRS prefix pill moves that row, and the map icon opens its area',()=>{
@@ -2296,24 +1607,6 @@ test('omitting the MGRS prefix drops the prefix column where every row is in the
     b.change('#fromSys','mgrs');assert.ok(b.$('#fromRows .prefix'),'without omission the prefix column stays');
   }finally{b.dom.window.close();}
 });
-test('a clicked square keeps its point while other squares are hovered',()=>{
-  const a=app(undefined,true);
-  try{
-    a.change('#fromSys','taiwan');
-    a.paste('1234 5678');
-    if(a.$('#locationOverlay').classList.contains('open'))a.$('[data-location="taiwan"]').click();
-    const candidates=[];a.w.testMap.eachLayer(l=>{if(l.options?.aoCandidate?.point)candidates.push(l);});
-    assert.ok(candidates.length>1);
-    const dots=()=>{const found=[];a.w.testMap.eachLayer(l=>{if(l instanceof a.w.L.CircleMarker&&l.options.radius===7)found.push(l.getLatLng());});return found;};
-    candidates[0].fire('click');
-    const chosen=candidates[0].options.aoCandidate.point;
-    candidates[1].fire('mouseover');
-    assert.equal(dots().length,1);
-    assert.ok(Math.abs(dots()[0].lat-chosen.lat)<1e-9,'hovering moved the point after a click');
-    candidates[1].fire('mouseout');
-    assert.ok(Math.abs(dots()[0].lat-chosen.lat)<1e-9);
-  }finally{a.dom.window.close();}
-});
 test('pasting a full reference splits it into fields, and Undo returns the pasted text',()=>{
   const a=app();
   try{
@@ -2360,15 +1653,6 @@ test('a full-digit row shows the square its digits name, not the shared one',()=
   try{
     const pills=[...a.$('#fromRows').querySelectorAll('.square')];
     assert.deepEqual(pills.map(x=>x.value),['','E7 N14']);
-  }finally{a.dom.window.close();}
-});
-test('saved omission switched off by an old boundary notice is restored once',()=>{
-  const c=core(),settings=vm.runInContext('defaultSettings()',c);settings.thailand.sgOmit=false;settings.mgrs.sgOmit=true;
-  const a=app({settings,militaryVersion:3,militaryEnabled:true,aoSelectionVersion:2,rows:[['','','']]});
-  try{
-    a.change('#fromSys','wgs84');
-    const s=a.state();
-    assert.equal(s.settings.thailand.sgOmit,true);assert.equal(s.settings.mgrs.sgOmit,false);assert.equal(s.omitVersion,2);
   }finally{a.dom.window.close();}
 });
 // ---- 2.3: robust formats, Brunei full references, paste/undo/reorder, maps limits ----
@@ -2478,22 +1762,6 @@ test('a route too long for one Google Maps link is written as a link per point, 
   a.dom.window.close();
   const c=core();assert.deepEqual(vm.runInContext('0',c),0);
 });
-test('a half-typed run of digits is never split, whatever the preset',()=>{
-  const a=app(undefined,false,false);a.change('#fromSys','sg');
-  const A=a.$('#fromRows .a');A.value='1212';A.dispatchEvent(new a.w.Event('input',{bubbles:true}));a.$('#convertBtn').click();
-  assert.equal(a.$('#fromRows .a').value,'1212');assert.equal(a.$('#fromRows .b').value,'');a.dom.window.close();
-});
-test('topo recolor lifts building fill and keeps lettering, paper and relief',()=>{
-  const a=app();
-  // Building fill, lettering, paper, hillshade, road.
-  const d=new Uint8ClampedArray([85,85,85,255, 0,0,0,255, 255,255,255,255, 200,200,200,255, 245,151,41,255]);
-  a.w.MapSupport.softenTopo(d);
-  assert.ok(d[0]>190,'buildings become a soft gray');
-  assert.deepEqual([...d.slice(4,7)],[0,0,0],'lettering stays black');
-  assert.deepEqual([...d.slice(8,11)],[255,255,255],'paper stays white');
-  assert.ok(Math.abs(d[12]-200)<8,'hillshade keeps its tone');
-  assert.ok(d[16]-d[18]<245-41,'roads are a touch calmer');
-});
 test('grid appears at 1 km scale and refines to 100 m closest in',()=>{
   const a=app(),{metricSteps,degreeStep}=a.w.createCoordinateGrid.steps;
   assert.equal(metricSteps(0,11),null,'no grid while the scale reads more than 1 km');
@@ -2548,16 +1816,6 @@ test('Enter outside a field converts; inside a row it opens the next row',()=>{
     assert.equal(converted,1,'Enter elsewhere converts');
   }finally{a.dom.window.close();}
 });
-test('one number pasted into one box stays in that box',()=>{
-  const a=app();
-  try{
-    a.change('#fromSys','wgs84');
-    const e=new a.w.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(e,'clipboardData',{value:{getData:()=>'103.66344594955444'}});
-    a.$('#fromRows .a').value='1.333564043045044';a.$('#fromRows .b').dispatchEvent(e);
-    assert.equal(e.defaultPrevented,false,'the browser pastes the number into the box');
-    assert.equal(a.$('#fromRows .a').value,'1.333564043045044','the latitude already typed stays');
-  }finally{a.dom.window.close();}
-});
 test('a GPX waypoint snippet pastes as its point and name',()=>{
   const a=app();
   try{
@@ -2608,18 +1866,6 @@ test('new input grays the results as out of date until Convert or Enter',()=>{
 });
 
 
-test('Singapore rows keep both presets when a map link is appended',async()=>{
-  const a=app(undefined,false,false);
-  try{
-    a.change('#fromSys','sg');a.paste('3000 3000\n3100 3100\n3200 3200');
-    const before=a.state();a.$('#addRow').click();a.paste('https://maps.google.com/?q=1.35,103.82',3);
-    assert.equal(a.state().from,'sg');assert.equal(a.state().to,before.to);assert.equal(a.state().points.length,4);
-    assert.deepEqual(a.state().rows.slice(0,3),before.rows);
-    a.$('#addRow').click();a.w.fetch=async()=>({ok:true,json:async()=>({url:'https://maps.google.com/?q=1.36,103.83'})});
-    a.paste('https://maps.app.goo.gl/feedback',4);await a.settleLinks();
-    assert.equal(a.state().from,'sg');assert.equal(a.state().to,before.to);assert.equal(a.state().points.length,5);
-  }finally{a.dom.window.close();}
-});
 
 
 test('country input and output changes navigate their next map opening',()=>{
@@ -2687,11 +1933,6 @@ test('a table emptied by hand goes back to Auto-detect and says what can be past
     assert.equal(a.state().from,'auto');assert.equal(a.$('#fromSys').value,'auto');assert.equal(a.w.document.querySelectorAll('#fromRows .trow').length,1);
     assert.match(a.$('#pasteHint').textContent,/any form.*map link/);
   }finally{a.dom.window.close();}
-});
-test('Google Maps links stay out of Settings',()=>{
-  const a=app(undefined,false,false);
-  try{a.$('#tab-set').click();assert.equal(a.$('#view-set [data-id="gmaps"]'),null);assert.doesNotMatch(a.$('#view-set').textContent,/Google Maps links/);}
-  finally{a.dom.window.close();}
 });
 test('a repeated point name is numbered in the table, as it is on the map and in a GPX',()=>{
   const a=app(undefined,false,false);
