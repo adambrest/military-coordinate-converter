@@ -54,15 +54,56 @@ confusing message in the app depends on.
 
 ---
 
+## 6. Shared projects
+
+A project is a list of points that several people edit at once, each on their own device.
+Today a list lives on one device, and passing it on means exporting a GPX or copying rows.
+
+It has to be impossible to open one by accident:
+
+- A project opens only from its own link, `...#p=<id>.<key>`. The plain address and the
+  installed app always open the personal list.
+- It is never reopened automatically. Coming back means using the link, or choosing it
+  from a list of recent projects opened on purpose.
+- The personal list is stored separately and is never overwritten by joining or leaving.
+- A colored bar names the project and says anyone with the link can edit, for as long as
+  it is open. "Share as project" copies the current points into a new one.
+
+What syncs: each point's position, name and order, the Connect points switch, and the
+project's name. Output format, grid settings, map layer and map view stay per person, so
+everyone reads the same points in their own format. Edits merge per point; when two
+people change the same point, the later change stands. Undo takes back only your own
+last change.
+
+How it would be built:
+
+- The app is a static page on GitHub Pages, which cannot save anything, and a GitHub
+  write token cannot be shipped in a public page. The server is the Cloudflare Worker
+  that already follows map links, with a D1 database attached.
+- The key is the part of the link after `#`, which a browser never sends to a server.
+  The Worker stores and returns ciphertext only.
+- Devices ask for changes every few seconds. Durable Objects can replace that with live
+  updates later without changing the link or the encryption.
+- Points need a stable ID each, which they do not have today, so edits can be matched
+  across devices.
+
+Still to decide: whether encrypted coordinates may leave the device at all, which they
+never do today; whether edits made offline merge when signal returns or the project is
+read-only until then; and when an idle project is deleted (30 days is the proposal, with
+a Delete button for anyone holding the link).
+
+Not in the first version: accounts, view-only links, permissions per person, edit
+history and comments.
+
 ## Notes for whoever runs the tests
 
-- `node --test tests/converter.test.cjs` sometimes reports all its tests and then never
-  exits — a jsdom teardown issue, worse when stray browser processes are alive. Piping
-  its output through `grep` deadlocks it reliably. Redirect to a file and count the pass
-  and fail lines instead of waiting for the summary.
-- The double-tap zoom loop in `tests/field-browser.cjs` uses fixed waits around
-  `touchscreen.tap` and has failed about once in a dozen runs. Re-run before
-  investigating.
+- `npm test` runs the unit tests and exits in about 20 seconds. It passes
+  `--test-force-exit`, because `tests/converter.test.cjs` otherwise reports all its tests
+  and then never exits (a jsdom teardown issue). `npm run test:all` adds every browser
+  suite.
+- The double-tap zoom loops in `tests/field-browser.cjs` and `tests/mobile-browser.cjs`
+  use fixed waits around `touchscreen.tap`. The 380 ms case sat on the edge of the
+  double-tap window and failed intermittently, so it was removed; 80 and 280 ms remain.
 - Three refs under `.git/refs/codex/turn-diffs/checkpoints/` make `git for-each-ref` warn
   and `git log --all` fail outright. Nothing is wrong with them: their absolute paths are
   286 characters against Windows' 260-character limit, so git cannot stat them and reads

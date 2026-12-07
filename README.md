@@ -1,6 +1,6 @@
 # Mike Golf Romeo
 
-A coordinate and military grid converter with a map. It runs in the browser, installs as an app, and works offline once loaded. Your coordinates stay on the device; only a short map link is sent out, to be followed to the place it names. The page also loads map tiles, asks roughly where you are so the map opens nearby, and counts visits with Cloudflare analytics.
+A coordinate and military grid converter with a map. It runs in the browser, installs as an app, and works offline once loaded. Your coordinates stay on the device; only a short map link is sent out, to be followed to the place it names. The page also loads map tiles and asks roughly where you are, so the map opens nearby.
 
 **[Open the app](https://adambrest.github.io/military-coordinate-converter/)**
 
@@ -57,6 +57,10 @@ The converter and the Point Picker share one list. A point added, moved, renamed
 - **GPX.** Waypoints, or a track when the points are joined. GPX files can also be imported.
 - **Google Maps.** Joined points open as one route. Otherwise each point gets its own link.
 - **Copy.** Tab-separated rows for a spreadsheet or a message.
+
+## Coming soon
+
+**Shared projects.** A list of points that several people can edit at once, opened from its own link and kept apart from your personal list. See the [roadmap](docs/roadmap.md) for the plan.
 
 ## Maps
 
