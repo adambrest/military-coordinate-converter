@@ -38,8 +38,9 @@
  };
   // stepZoom, when given, is the zoom the line spacing is chosen for instead of the
  // map's own. A snapshot is drawn larger than the screen, at a deeper zoom, and would
- // otherwise gain finer lines than the map it was taken from.
- root.createCoordinateGrid=function(map,{system,projection,contains=()=>true,enabled=()=>true,fine=()=>false,stepZoom}){
+ // otherwise gain finer lines than the map it was taken from. scale is how much larger
+ // than the screen it is drawn, so the numbers keep their place and spacing.
+ root.createCoordinateGrid=function(map,{system,projection,contains=()=>true,enabled=()=>true,fine=()=>false,stepZoom,scale=1}){
   let signature='',config=null;
   const size=512;
   const layer=new (L.GridLayer.extend({
@@ -93,12 +94,12 @@
     for(const line of lines){
      const pts=line.points.map(pixel);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
      if(line.weight===2){
-      ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=3;ctx.stroke();
-      ctx.strokeStyle='rgba(30,58,95,.72)';ctx.lineWidth=1;ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=3*scale;ctx.stroke();
+      ctx.strokeStyle='rgba(30,58,95,.72)';ctx.lineWidth=scale;ctx.stroke();
      }else if(line.weight===1){
-      ctx.strokeStyle='rgba(30,58,95,.5)';ctx.lineWidth=1;ctx.stroke();
+      ctx.strokeStyle='rgba(30,58,95,.5)';ctx.lineWidth=scale;ctx.stroke();
      }else{
-      ctx.strokeStyle='rgba(30,58,95,.26)';ctx.lineWidth=.75;ctx.stroke();
+      ctx.strokeStyle='rgba(30,58,95,.26)';ctx.lineWidth=.75*scale;ctx.stroke();
      }
     }
     tile.dataset.lines=String(lines.length);tile.dataset.system=config.id;
@@ -117,7 +118,7 @@
    el.className='grid-label-edge '+edge;
    el.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) translate('+(edge==='top'?'-50%':'0')+',-50%)';
   }
-  const TOP=11,LEFT=6;
+  const TOP=11*scale,LEFT=6*scale;
   function place(){
    used=0;
    if(config&&map.hasLayer(layer)){
@@ -166,9 +167,9 @@
     // Corners belong to neither edge, and two numbers closer than their own width
     // read as one; the second is dropped rather than drawn on top.
     let last=-Infinity;
-    for(const p of tops.sort((a,b)=>a.x-b.x)){if(p.x<40||p.x>size.x-24||p.x-last<chipWidth(p.text.length)+LABEL_GAP)continue;label(p.text,p.x,TOP,'top');last=p.x;}
+    for(const p of tops.sort((a,b)=>a.x-b.x)){if(p.x<40*scale||p.x>size.x-24*scale||p.x-last<(chipWidth(p.text.length)+LABEL_GAP)*scale)continue;label(p.text,p.x,TOP,'top');last=p.x;}
     last=-Infinity;
-    for(const p of lefts.sort((a,b)=>a.y-b.y)){if(p.y<30||p.y>size.y-30||p.y-last<CHIP_HEIGHT+LABEL_GAP)continue;label(p.text,LEFT,p.y,'left');last=p.y;}
+    for(const p of lefts.sort((a,b)=>a.y-b.y)){if(p.y<30*scale||p.y>size.y-30*scale||p.y-last<(CHIP_HEIGHT+LABEL_GAP)*scale)continue;label(p.text,LEFT,p.y,'left');last=p.y;}
    }
    for(let i=used;i<pool.length;i++)pool[i].className='grid-label-edge off';
   }
@@ -195,7 +196,7 @@
    place();
   }
   map.on('moveend',refresh);
-  layer.snapshotFactory=(target,{screenZoom}={})=>{const grid=root.createCoordinateGrid(target,{system,projection,contains,enabled,fine,stepZoom:Number.isFinite(screenZoom)?()=>screenZoom:undefined});grid.refresh();return grid;};
+  layer.snapshotFactory=(target,{screenZoom,scale=1}={})=>{const grid=root.createCoordinateGrid(target,{system,projection,contains,enabled,fine,scale,stepZoom:Number.isFinite(screenZoom)?()=>screenZoom:undefined});grid.refresh();return grid;};
   return {refresh,layer};
  };
  root.createCoordinateGrid.steps={metricSteps,degreeStep};

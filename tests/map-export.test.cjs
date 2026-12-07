@@ -23,3 +23,13 @@ test('a PNG keeps the shape of its map, grows toward Full HD and is never shrunk
   assert.ok(output.scale>=1,`${x}x${y} must never render below its own resolution`);
  }
 });
+test('a PNG is never coarser than the screen it was taken from',()=>{
+ const d=context.createMapSnapshot.dimensions;
+ // A phone map at three device pixels to one: the screen is finer than Full HD.
+ assert.equal(d({x:390,y:620},3).width,1170);assert.equal(d({x:390,y:620},3).height,1860);
+ assert.equal(d({x:1000,y:700},2).width,2000);
+ // Held to an edge a canvas can carry, and to three to one.
+ assert.equal(d({x:2560,y:1440},2).width,4096);assert.equal(d({x:390,y:620},4).width,1170);
+ // A coarse screen still grows toward Full HD.
+ assert.equal(d({x:400,y:400},1).width,1080);
+});

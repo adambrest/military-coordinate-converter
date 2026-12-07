@@ -68,8 +68,10 @@ body:has(.map-fullscreen-active) .field-map-panel,body:has(.map-fullscreen-activ
 /* The status sits above provider credits, never on top of them. */
 .leaflet-container:has(.map-location-status:not([hidden])) .leaflet-bottom.leaflet-left{bottom:34px}
 .snapshot-stage{position:fixed;left:-20000px;top:0;pointer-events:none;z-index:-1;background:#d9e2e8}
-.snapshot-stage .chosen-point-label{font-size:14px;max-width:220px;background:transparent;border:0;box-shadow:none}
-.snapshot-stage .grid-label-edge{font-size:13px}
+/* Names and grid numbers keep the size they have on the map, however much larger the
+   picture is drawn (--snapshot-scale). */
+.snapshot-stage .chosen-point-label{font-size:calc(11px*var(--snapshot-scale,1.25));max-width:calc(180px*var(--snapshot-scale,1.25));background:transparent;border:0;box-shadow:none}
+.snapshot-stage .grid-label-edge{font-size:calc(11px*var(--snapshot-scale,1.2))}
 /* The blink when a snapshot is taken; the pointer is hidden while it lasts. */
 .snapshot-flash{position:absolute;inset:0;z-index:2000;background:#fff;opacity:0;pointer-events:none}
 html.snapshot-flashing,html.snapshot-flashing *{cursor:none!important}

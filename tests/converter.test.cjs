@@ -2079,9 +2079,9 @@ test('only actual active input setting changes require conversion again',async()
 });
 
 /* ---- v2 reference areas ---- */
-test('the app reports version 4.0.1',()=>{
+test('the app reports version 4.1.0',()=>{
   const a=app();
-  try{assert.equal(a.$('#appVersion').textContent,'v4.0.1');assert.match(read('version.js'),/APP_VERSION = "4\.0\.1"/);
+  try{assert.equal(a.$('#appVersion').textContent,'v4.1.0');assert.match(read('version.js'),/APP_VERSION = "4\.1\.0"/);
     const logo=a.$('header h1 .logo');assert.ok(logo,'the header shows the app icon');assert.equal(logo.getAttribute('src'),'icons/logo-64.png');assert.equal(logo.getAttribute('alt'),'');}
   finally{a.dom.window.close();}
 });
@@ -2466,13 +2466,15 @@ test('rows reorder by keyboard, undoably, and results follow',()=>{
   assert.equal(a.w.document.activeElement,a.$('#fromRows').children[1].querySelector('.grip'),'focus follows the row');
   a.$('#undoBtn').click();assert.match(a.state().rows[0][0],/1\.30/);a.dom.window.close();
 });
-test('Open in Maps respects the per-device stop limit and offers parts beyond it',()=>{
-  const a=app(undefined,false,false);const opened=[];a.w.open=u=>{opened.push(u);};
+test('a route too long for one Google Maps link is written as a link per point, and says so',()=>{
+    let a=app(undefined,false,false);const opened=[];a.w.open=u=>{opened.push(u);};
+  a.paste(Array.from({length:11},(_,k)=>`1.3${k%10}, 103.8${k%10}`).join('\n'));a.$('#mapsBtn').click();
+  assert.equal(opened.length,1,'eleven points fit one route');assert.equal((opened[0].match(/%7C/g)||[]).length,8,'9 waypoints between origin and destination');
+  a.dom.window.close();a=app(undefined,false,false);a.w.open=u=>{opened.push(u);};
   a.paste(Array.from({length:12},(_,k)=>`1.3${k%10}, 103.8${k%10}`).join('\n'));a.$('#mapsBtn').click();
-  assert.equal(opened.length,0);assert.equal(a.$('#mapsOverlay').classList.contains('open'),true);
-  const parts=[...a.w.document.querySelectorAll('#mapsParts button')].map(b=>b.textContent);
-  assert.deepEqual(parts,['Points 1–11','Points 11–12']);
-  a.w.document.querySelector('#mapsParts button').click();assert.equal((opened[0].match(/%7C/g)||[]).length,8,'9 waypoints between origin and destination');
+  assert.equal(opened.length,1,'twelve do not, so no route opens');assert.equal(a.state().to,'gmaps');
+  assert.match(a.$('#toast').textContent,/up to 11 points.*has 12/);assert.equal(a.w.document.querySelectorAll('#toRows a.cell').length,12);
+  assert.equal(a.$('#mapsOverlay'),null,'the open-in-parts dialog is gone');
   a.dom.window.close();
   const c=core();assert.deepEqual(vm.runInContext('0',c),0);
 });
@@ -2638,5 +2640,65 @@ test('an output is never the input system itself',()=>{
   try{
     a.change('#fromSys','wgs84');assert.equal(a.$('#toSys option[value="wgs84"]'),null);assert.notEqual(a.state().to,'wgs84');
     a.change('#fromSys','sg');assert.equal(a.$('#toSys option[value="sg"]'),null);assert.equal(a.state().to,'wgs84');
+  }finally{a.dom.window.close();}
+});
+test('Google Maps links are an output: one named link per row, copied as link then name',async()=>{
+  const a=app(undefined,false,false);let copied='';a.w.navigator.clipboard={writeText:async t=>{copied=t;}};
+  try{
+    assert.ok(a.$('#toSys option[value="gmaps"]'),'offered as an output');assert.equal(a.$('#fromSys option[value="gmaps"]'),null,'never offered as an input');
+    a.paste('1.35, 103.82 Alpha\n1.36, 103.83');a.change('#toSys','gmaps');
+    assert.equal(a.state().to,'gmaps');assert.equal(a.$('#toName').textContent,'Google Maps links');
+    const rows=[...a.w.document.querySelectorAll('#toRows .trow')];assert.equal(rows.length,2);
+    const link=rows[0].querySelector('a.cell');
+    assert.equal(link.getAttribute('href'),'https://www.google.com/maps/search/?api=1&query=1.350000,103.820000');assert.equal(link.target,'_blank');
+    assert.equal(rows[0].querySelector('.nm').value,'Alpha');assert.equal(rows[0].querySelector('.b'),null,'a link takes the place of both reference columns');
+    a.$('#copyBtn').click();await new Promise(r=>setTimeout(r,0));
+    assert.equal(copied,'https://www.google.com/maps/search/?api=1&query=1.350000,103.820000\tAlpha\nhttps://www.google.com/maps/search/?api=1&query=1.360000,103.830000');
+    // The choice outlives new input and a reload, and swaps back in as coordinates.
+    a.paste('1.37, 103.84');assert.equal(a.state().to,'gmaps');
+    const b=app(a.state(),false,false);try{assert.equal(b.state().to,'gmaps');assert.equal(b.$('#toSys').value,'gmaps');}finally{b.dom.window.close();}
+    a.$('#swapBtn').click();assert.equal(a.state().from,'wgs84');assert.notEqual(a.state().from,'gmaps');
+  }finally{a.dom.window.close();}
+});
+test('Google Maps with Connect points off writes a link per point instead of a route',()=>{
+  const a=app(undefined,false,false);const opened=[];a.w.open=u=>{opened.push(u);};
+  try{
+    a.paste('1.35, 103.82\n1.36, 103.83');
+    a.$('#mapsBtn').click();assert.equal(opened.length,1,'joined points still open as one route');assert.match(opened[0],/maps\/dir/);
+    a.$('#measureRoute').click();a.$('#mapsBtn').click();
+    assert.equal(opened.length,1,'no route is opened for points that are not joined');assert.equal(a.state().to,'gmaps');
+    assert.equal(a.w.document.querySelectorAll('#toRows a.cell').length,2);
+    // A single point has nothing to join, so it opens as before.
+    const one=app(undefined,false,false);const seen=[];one.w.open=u=>{seen.push(u);};
+    try{one.paste('1.35, 103.82');one.$('#measureRoute').click();one.$('#mapsBtn').click();assert.equal(seen.length,1);assert.notEqual(one.state().to,'gmaps');}finally{one.dom.window.close();}
+  }finally{a.dom.window.close();}
+});
+test('a table emptied by hand goes back to Auto-detect and says what can be pasted',async()=>{
+  const a=app(undefined,false,false);
+  try{
+    assert.match(a.$('#pasteHint').textContent,/any form.*map link/);
+    // A system chosen for an empty table stays: nothing was emptied.
+    a.change('#fromSys','sg');assert.equal(a.state().from,'sg');
+    a.paste('3000 3000');assert.equal(a.state().from,'sg');
+    const A=a.$('#fromRows .a'),B=a.$('#fromRows .b');A.dispatchEvent(new a.w.Event('focus'));A.value='';B.value='';A.dispatchEvent(new a.w.Event('change',{bubbles:true}));
+    await new Promise(r=>setTimeout(r,5));
+    assert.equal(a.state().from,'auto');assert.equal(a.$('#fromSys').value,'auto');assert.equal(a.w.document.querySelectorAll('#fromRows .trow').length,1);
+    assert.match(a.$('#pasteHint').textContent,/any form.*map link/);
+  }finally{a.dom.window.close();}
+});
+test('Google Maps links stay out of Settings',()=>{
+  const a=app(undefined,false,false);
+  try{a.$('#tab-set').click();assert.equal(a.$('#view-set [data-id="gmaps"]'),null);assert.doesNotMatch(a.$('#view-set').textContent,/Google Maps links/);}
+  finally{a.dom.window.close();}
+});
+test('a repeated point name is numbered in the table, as it is on the map and in a GPX',()=>{
+  const a=app(undefined,false,false);
+  try{
+    a.paste('1.35, 103.82 Alpha\n1.36, 103.83 Alpha\n1.37, 103.84 Bravo');
+    assert.deepEqual([...a.w.document.querySelectorAll('#fromRows .nm')].map(el=>el.value),['Alpha','Alpha (2)','Bravo']);
+    assert.deepEqual([...a.w.document.querySelectorAll('#toRows .nm')].map(el=>el.value),['Alpha','Alpha (2)','Bravo']);
+    // Typed into a row, the repeat is numbered in its own box.
+    const third=a.w.document.querySelectorAll('#fromRows .nm')[2];third.dispatchEvent(new a.w.Event('focus'));third.value='alpha';third.dispatchEvent(new a.w.Event('change',{bubbles:true}));
+    assert.equal(a.w.document.querySelectorAll('#fromRows .nm')[2].value,'alpha (3)');assert.equal(a.state().rows[2][2],'alpha (3)');
   }finally{a.dom.window.close();}
 });

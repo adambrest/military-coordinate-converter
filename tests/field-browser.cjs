@@ -199,10 +199,15 @@ await page.reload();await page.click('#tab-conv');await page.click('#convertBtn'
 await page.click('#tab-field');await pickGrid('wgs84');assert.match(await page.locator('#fieldPoints .a').first().inputValue(),/1\.350000/);
 await page.setInputFiles('#fieldFile',{name:'bad.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from('<gpx><wpt lat="999" lon="0"/></gpx>')});await page.waitForFunction(()=>document.getElementById('fieldStatus').textContent.includes('Invalid coordinate'));assert.equal(await page.locator('#fieldPoints li').count(),4);
 await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copiedPoints=text;};});await page.click('#fieldCopy');const copied=(await page.evaluate(()=>window.copiedPoints)).split('\n');assert.equal(copied.length,4);assert.equal(copied[0].split('\t').length,2,'unnamed points copy only coordinate columns, just like converter');
-// Export to Maps is on the Point Picker too, with the converter's dialog.
-const popup=page.waitForEvent('popup').catch(()=>null);await page.click('#fieldExportMenu .export-trigger');await page.click('#fieldMaps');
-assert.ok((await popup)||await page.locator('#mapsOverlay').isVisible(),'Export to Maps opens Google Maps or its parts');
-if(await page.locator('#mapsOverlay').isVisible())await page.click('#mapsCancel');
+// Points that are not joined cannot share one route link: they go to the converter as a link each.
+// Joined points open as one Google Maps route.
+assert.equal(await page.isChecked('#fieldRoute'),true);const popup=page.waitForEvent('popup');await page.click('#fieldExportMenu .export-trigger');await page.click('#fieldMaps');
+const routePage=await popup;assert.match(routePage.url(),/google\.[^/]+\/maps\/dir|consent\.google|about:blank/);await routePage.close();
+await page.uncheck('#fieldRoute');await page.click('#fieldExportMenu .export-trigger');await page.click('#fieldMaps');
+await page.waitForFunction(()=>document.getElementById('view-conv').classList.contains('on')&&document.getElementById('toSys').value==='gmaps');
+assert.equal(await page.locator('#toRows a.cell').count(),4,'Export to Maps writes one Google Maps link per point');
+assert.match(await page.locator('#toRows a.cell').first().getAttribute('href'),/^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+await page.click('#tab-field');await page.check('#fieldRoute');
 const download=page.waitForEvent('download');await page.click('#fieldExportMenu .export-trigger');await page.click('#fieldExport');const d=await download;assert.equal(d.suggestedFilename(),'mike-golf-romeo.gpx');
 await page.click('.field-tools [data-layer="satellite"]');await context.setOffline(true);await page.click('#fieldAdd');assert.equal(await page.locator('#fieldPoints li').count(),5,'adding coordinates works without tiles');await context.setOffline(false);
 // Upgrading an old saved picker changes the basemap, never its collected points/grid.

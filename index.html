@@ -80,6 +80,9 @@
   .del{width:26px;height:30px;border:none;background:transparent;color:var(--muted);font-size:18px;line-height:1;border-radius:6px;cursor:pointer;opacity:.5;justify-self:center;display:grid;place-items:center;transition:opacity .12s,color .12s,background .12s}
   .del:hover{opacity:1;color:var(--danger);background:var(--panel2)}
   .trow.out .del{visibility:hidden}
+  /* Google Maps links: one link where a reference has two parts. */
+  .links-output .thead>span:nth-child(2),.trow.out a.cell{grid-column:span 2}
+  .trow.out a.cell{display:block;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tone-fallback{filter:saturate(.6) contrast(.78) brightness(1.12)}
   /* No stage dims the tiles. A half-faded basemap hides the ground it is there to
      show, and at the zooms where it used to fade the map is still being read. */
@@ -122,7 +125,6 @@
   .exportbar button{flex:1 1 0;min-height:42px;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--text);font-size:13px;font-weight:700;cursor:pointer}
   .exportbar button.maps{background:var(--ok);color:#fff;border-color:var(--ok)}
   .exportbar button:disabled{opacity:.4;pointer-events:none}
-  .maps-parts button.visited{opacity:.65}
   .modal a{color:var(--accent)}
   .history{display:inline-flex;gap:4px;margin-left:auto}
   .histbtn{min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text);font-size:15px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -208,8 +210,6 @@
   .preset-body{display:none;padding:12px 14px}
   .preset.open .preset-body{display:block}
   .basis{font-size:12px;color:var(--text);margin-bottom:6px;line-height:1.5}
-  .maps-parts{flex-direction:column}
-  .maps-parts button{flex:auto;padding:10px 14px}
   .datum-info{font-size:12px;line-height:1.5}
   .datum-info p{margin:8px 0}
   .datum-info summary{cursor:pointer;font-weight:700}
@@ -426,18 +426,6 @@
     </div>
   </div>
 
-  <div class="overlay" id="mapsOverlay" role="dialog" aria-modal="true" aria-labelledby="mapsTitle">
-    <div class="modal">
-      <div class="dialog-heading"><h3 id="mapsTitle">Export to Google Maps</h3><button id="mapsCancel" class="dialog-close" aria-label="Close Google Maps dialog">×</button></div>
-      <p class="note" id="mapsNote"></p>
-      <div class="m-actions maps-parts" id="mapsParts"></div>
-      <div class="settings-section">
-        <h4 class="settings-subhead">See every point at once</h4>
-        <p class="note">Download GPX, then in <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener noreferrer">Google My Maps</a> choose Create a new map → Import and select the file.</p>
-        <div class="m-actions"><button id="mapsGpx">Download GPX for My Maps</button></div>
-      </div>
-    </div>
-  </div>
   <div class="overlay" id="locationOverlay" role="dialog" aria-modal="true" aria-labelledby="locationTitle">
     <div class="modal location-modal"><div class="dialog-heading"><h3 id="locationTitle">Where is this grid reference?</h3><button id="locationClose" class="dialog-close" aria-label="Close location chooser">×</button></div><p class="location-intro">You entered a short MGR without its area. Choose the grid it belongs to.</p>
       <div class="location-options"><button data-location="sg">Singapore MGR</button><button data-location="thailand">Thailand MGR</button><button data-location="brunei">Brunei MGR</button><button data-location="australia">Australia MGR</button><button data-location="taiwan">Taiwan MGR</button></div>
@@ -502,6 +490,9 @@
   const PRESETS = {
     auto:{id:"auto",name:"Auto-detect",kind:"auto"},
     globalutm:{id:"globalutm",name:"UTM",kind:"globalutm"},
+    // An output only: each point as a link that opens it in Google Maps. Links coming
+    // in are read by Auto-detect, so this is never offered as an input.
+    gmaps:{id:"gmaps",name:"Google Maps links",kind:"links"},
     wgs84:{ id:"wgs84", name:"Coordinates", kind:"latlong",
       basis:"WGS 84 latitude/longitude.",
       specs:[["Map datum","WGS 84"],["Map spheroid","WGS 84"]],
@@ -572,6 +563,7 @@
   }
   const PRESET_ORDER = ["wgs84","mgrs","sg","taiwan","thailand","australia","brunei"];
   const COUNTRY_PRESETS = ["sg","taiwan","thailand","australia","brunei"];
+  const LINKS = "gmaps";
   // Street detail ceiling. Satellite availability is queried at the map location.
   const DETAIL_ZOOM = 19;
   const GLOBAL_FORMATS = ["mgrs","globalutm"];
@@ -643,6 +635,7 @@
   // format a WGS84 point into the display cells of a preset
   function formatPoint(lat,lon,presetId,S,inputDigits){
     const p=PRESETS[presetId], s=S[presetId]||{};
+    if(p.kind==="links")return [pinUrl(lat,lon),""];
     if(p.kind==="globalutm"){
       const zone=parseInt(GlobalGrid.parts(lat,lon,0).prefix),south=lat<0;
       const {E,N}=toProjFromWGS(lat,lon,GlobalGrid.projection(zone,south));
@@ -674,6 +667,7 @@
     if(p.kind==="latlong") return s.order==="lonlat"?["Longitude","Latitude"]:["Latitude","Longitude"];
     if(p.kind==="mgrs") return ["Grid / Easting","Northing"];
     if(p.kind==="globalutm")return ["Zone / Easting","Northing"];
+    if(p.kind==="links")return ["Link",""];
     return ["Easting","Northing"];
   }
 
@@ -1238,7 +1232,7 @@
       return !COUNTRY_PRESETS.includes(state.from)||!COUNTRY_PRESETS.includes(id);
     }
     function outputListed(id){return id==="mgrs"?GLOBAL_FORMATS.some(outputAllowed):outputAllowed(id);}
-    function buildSel(sel){ const ids=sel.id==="fromSys"?["auto",...PRESET_ORDER]:PRESET_ORDER;sel.innerHTML=ids.filter(id=>presetEnabled(id)&&(sel.id!=="toSys"||outputListed(id))).map(id=>`<option value="${id}">${id==="mgrs"?"Military grid ("+(state.settings.mgrs.format==="globalutm"?"UTM":"MGRS")+")":PRESETS[id].name}</option>`).join(""); }
+    function buildSel(sel){ const ids=sel.id==="fromSys"?["auto",...PRESET_ORDER]:[...PRESET_ORDER,LINKS];sel.innerHTML=ids.filter(id=>presetEnabled(id)&&(sel.id!=="toSys"||outputListed(id))).map(id=>`<option value="${id}">${id==="mgrs"?"Military grid ("+(state.settings.mgrs.format==="globalutm"?"UTM":"MGRS")+")":PRESETS[id].name}</option>`).join(""); }
     function syncFormat(side){
       const id=state[side],global=GLOBAL_FORMATS.includes(id);
       if(global&&!state.militaryEnabled){state.militaryEnabled=true;save();}
@@ -1286,14 +1280,33 @@
     function rowsHaveContent(){ return state.rows.some(r=>r.some(v=>String(v).trim())); }
     function updatePasteHint(){
       const hint=$("#pasteHint");
-      if(state.from==="auto")hint.textContent="Paste coordinates or Maps links.";
+      if(state.from==="auto")hint.textContent="Paste coordinates in any form, or a map link.";
       else if(state.from==="globalutm")hint.textContent="Zone, easting and northing.";
       else if(!rowsHaveContent()) hint.textContent="Paste coordinates, MGR or a Maps link.";
       else hint.textContent="";
       hint.hidden=!hint.textContent;
     }
+    // A table emptied by hand goes back to Auto-detect, as Clear all does, so the next
+    // paste can be in any form. A system chosen for an empty table is left alone: only
+    // emptying rows that held something does this.
+    function emptiedToAuto(){
+      if(state.from==="auto"||rowsHaveContent())return false;
+      const typing=$("#fromRows").contains(document.activeElement);
+      state.rows=[["","",""]];state.from="auto";$("#fromSys").value="auto";delete state.pendingGrid;state.explicitInput=false;state.points=[];
+      renderFrom();renderTo();updatePairState();detect("");setBottomError("");save();
+      if(typing)$("#fromRows .a")?.focus();
+      return true;
+    }
     /* ---- render FROM table ---- */
+    // Two rows with one name are told apart on the map and in a GPX by numbering the
+    // repeat. The table says the same, so the name read here is the name seen there.
+    function uniqueRowNames(){
+      const fixed=RouteTools.labels(state.rows.map(r=>({name:r[2]})));let changed=false;
+      state.rows.forEach((r,i)=>{const own=RouteTools.oneLine(r[2]);if(own&&fixed[i]!==own){r[2]=fixed[i];changed=true;}});
+      return changed;
+    }
     function renderFrom(){
+      uniqueRowNames();
       syncFormat("from");
       const cols=colsFor(state.from,state.settings);
       const flexible=state.from==="auto";
@@ -1358,6 +1371,7 @@
           if(state.rows.length===1){state.rows=[["","",""]];state.from="auto";$("#fromSys").value="auto";delete state.pendingGrid;state.explicitInput=false;}
           else state.rows.splice(i,1);
           state.points=[];
+          if(emptiedToAuto())return;
           renderFrom(); renderTo(); detect(""); save();
         });
         const A=div.querySelector(".a"),B=div.querySelector(".b"),NM=div.querySelector(".nm");
@@ -1371,7 +1385,14 @@
         [A,B,NM,prefix].forEach(inp=>{
           if(!inp)return;
           inp.addEventListener("focus",()=>{editStart=snapshot();});
-          inp.addEventListener("change",()=>{readRows();if(editStart&&editStart!==snapshot())rememberSnapshot(editStart);editStart=null;});
+          inp.addEventListener("change",()=>{
+            const had=rowsHaveContent();readRows();
+            // Written into the boxes in place: redrawing the rows would take the focus away.
+            if(inp===NM&&uniqueRowNames()){[...$("#fromRows").children].forEach((row,k)=>{const box=row.querySelector(".nm");if(box&&state.rows[k])box.value=state.rows[k][2];});save();}
+            if(editStart&&editStart!==snapshot())rememberSnapshot(editStart);editStart=null;
+            // Once focus has settled, so the box the reader moved to is not pulled away.
+            if(had&&!rowsHaveContent())setTimeout(emptiedToAuto);
+          });
         });
         if(flexible)A.addEventListener("blur",e=>{
           const next=e.relatedTarget, row=next?.closest(".trow"),nextIndex=row?Number(row.dataset.i):null;
@@ -1564,7 +1585,7 @@
       }else if(state.rows.length===1&&state.rows[0].every(v=>!String(v).trim()))state.rows=[];
       state.rows.push([...result.cells,"",...(result.square?[result.square]:[])]);
       state.lastLocation={...point};state.pointMapView={...point,...view};
-      if(automatic||target!==state.to){state.to=target;state.explicitOutput=false;}
+      if(state.to!==LINKS&&(automatic||target!==state.to)){state.to=target;state.explicitOutput=false;}
       state.points=[];renderFrom();renderTo();updatePairState();save();
       const current=existingMapPoints();
       // An incomplete pre-existing row must not open another modal over this picker.
@@ -2026,7 +2047,7 @@
     });
     function gridBoundary(points,id,S=state.settings){
       const s=S[id]||{};
-      if(["wgs84","auto"].includes(id)||!points.length)return "";
+      if(["wgs84","auto",LINKS].includes(id)||!points.length)return "";
       let keys;
       if(id==="globalutm"){
         keys=points.map(p=>parseInt(GlobalGrid.parts(p.lat,p.lon,0).prefix)+(p.lat<0?"S":"N"));
@@ -2489,7 +2510,7 @@
       if(!home)return;
       state.gridChoice={...(state.gridChoice||{})};
       if(chosen===home)delete state.gridChoice[home];
-      else if(chosen!=="wgs84"&&chosen!=="auto")state.gridChoice[home]=chosen;
+      else if(chosen!=="wgs84"&&chosen!=="auto"&&chosen!==LINKS)state.gridChoice[home]=chosen;
     }
     // A pasted line in another format, as a point, so it can be rewritten in the grid
     // the table already uses.
@@ -2767,8 +2788,10 @@
         const s=shown.mgrs;
         prefixed=pts.length?cells.some(c=>split(c[0])?.[1]):!(s.sgOmit&&s.ao&&s.sgDigits);
       }
+      const links=state.to===LINKS;
       $("#toRows").closest(".side").classList.toggle("prefixed-input",prefixed);
-      $("#toHead").innerHTML=`<span>#</span>${prefixed?"<span>Prefix</span>":""}<span>${prefixed?"Easting":cols[0]}</span><span>${cols[1]}</span><span>Name</span><span></span>`;
+      $("#toRows").closest(".side").classList.toggle("links-output",links);
+      $("#toHead").innerHTML=`<span>#</span>${prefixed?"<span>Prefix</span>":""}<span>${prefixed?"Easting":cols[0]}</span>${links?"":`<span>${cols[1]}</span>`}<span>Name</span><span></span>`;
       if(!pts.length){
         const ph=document.createElement("div"); ph.className="trow out placeholder";
         ph.innerHTML=`<span class="n"></span>${prefixed?'<span class="ghost">—</span>':""}<span class="ghost">—</span><span class="ghost">—</span><span class="ghost nm"></span><span></span>`;
@@ -2780,8 +2803,9 @@
         const div=document.createElement("div"); div.className="trow out";
         div.innerHTML=`<span class="n">${i+1}</span>`+
           (prefixed?`<input class="cell prefix" aria-label="${state.to==="mgrs"?"MGRS prefix":"UTM zone"}" readonly value="${escAttr(pieces?.[1]||"")}">`:"")+
+          (links?`<a class="cell a" href="${escAttr(a)}" target="_blank" rel="noopener noreferrer" title="Open point ${i+1} in Google Maps">${escAttr(a)}</a>`:
           `<input class="cell a${outsidePreset(state.to,p)?" outside":""}" readonly value="${escAttr(pieces?pieces[2]:a)}">`+
-          `<input class="cell b" readonly value="${escAttr(b)}">`+
+          `<input class="cell b" readonly value="${escAttr(b)}">`)+
           `<input class="cell nm" readonly value="${escAttr(p.name||"")}">`+
           `<button class="del"></button>`;
         rowsEl.appendChild(div);
@@ -2813,7 +2837,8 @@
     /* ---- swap ---- */
     $("#swapBtn").addEventListener("click",()=>{
       readRows();remember();
-      const nf=state.to, nt=state.from==="auto"?"wgs84":state.from;
+      // Links are an output only, so they swap in as the coordinates they point to.
+      const nf=state.to===LINKS?"wgs84":state.to, nt=state.from==="auto"?"wgs84":state.from;
       // move converted results into FROM (as new-from = old-to system)
       const pts=state.points||[];
       state.from=nf; state.to=nt;
@@ -2924,6 +2949,7 @@
     function pickOutput(from,points){
       if(from==="auto")return;
       const fromGrid=PRESETS[from].kind!=="latlong";
+      if(state.to===LINKS)return;
       if(fromGrid&&state.to!=="wgs84"){state.to="wgs84";state.explicitOutput=false;}
       else if(!fromGrid&&state.to==="wgs84"&&!state.explicitOutput){
         // Only a grid the points actually fall in, never merely the first one
@@ -3040,32 +3066,27 @@
 
     /* ---- exports ---- */
     // Google Maps route links take a start, an end and up to 3 stops between in a mobile
-    // browser, or 9 elsewhere. Longer routes open in parts, each starting where the last
-    // ended, one tap per part so no browser treats them as pop-ups.
+    // browser, or 9 elsewhere.
     const mobileBrowser=()=>!!navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
     const routeLimit=()=>(mobileBrowser()?3:9)+2;
-    function routeParts(count,limit){
-      const parts=[];
-      for(let start=0;start<count-1;){const end=Math.min(count,start+limit);parts.push([start,end]);start=end-1;}
-      return parts;
-    }
-    function closeMaps(){$("#mapsOverlay").classList.remove("open");$(mapsFromPicker?"#fieldExportMenu .export-trigger":"#converterExport .export-trigger").focus();}
-    let mapsFromPicker=false;
-    $("#mapsBtn").addEventListener("click",()=>{mapsFromPicker=false;exportToMaps(state.points||[]);});
-    function exportToMaps(pts){
-      if(!pts.length)return;
+    // One Google Maps link holds several points only as a route. Points that are not
+    // joined, or a route with more points than a link can carry, get a link each
+    // instead, as the converter's output. Says why, or nothing when one link will do.
+    function linksReason(count,connected){
+      if(count>1&&!connected)return "Connect points is off, so each point has its own Google Maps link";
       const limit=routeLimit();
-      if(pts.length<=limit){window.open(routeUrl(pts),"_blank","noopener");return;}
-      $("#mapsNote").textContent="Google Maps links hold up to "+limit+" points on this device, and this list has "+pts.length+". Open the route in parts; each part starts where the last one ended.";
-      const holder=$("#mapsParts");holder.replaceChildren();
-      for(const [start,end] of routeParts(pts.length,limit)){
-        const button=document.createElement("button");button.type="button";
-        button.textContent="Points "+(start+1)+"–"+end;
-        button.addEventListener("click",()=>{window.open(routeUrl(pts.slice(start,end)),"_blank","noopener");button.classList.add("visited");});
-        holder.append(button);
-      }
-      $("#mapsOverlay").classList.add("open");holder.firstChild.focus();
+      if(count>limit)return "A Google Maps route holds up to "+limit+" points here and this has "+count+", so each point has its own link";
+      return "";
     }
+    function linksOutput(why){
+      $("#toSys").value=LINKS;$("#toSys").dispatchEvent(new Event("change"));
+      toast(why);
+    }
+    $("#mapsBtn").addEventListener("click",()=>{
+      const pts=state.points||[];if(!pts.length)return;
+      const why=linksReason(pts.length,$("#measureRoute").checked);
+      if(why)linksOutput(why);else window.open(routeUrl(pts),"_blank","noopener");
+    });
     function viewOutput(snapshot=false){
       if(snapshot)$("#converterExport .export-trigger").focus();
       const pts=state.points||[];if(!pts.length)return;
@@ -3074,7 +3095,7 @@
       const points=pts.map((p,i)=>({lat:p.lat,lon:p.lon,name:p.name,number:i+1}));
       const middle=points[Math.floor(points.length/2)],region=state.mapOutputRegion===state.to?MapSupport.regions.find(r=>r.id===state.to):null;
       pointPicker.open({points,snapshot,readOnly:true,connected:$("#measureRoute").checked,title:"Output points",unresolved:0,
-        presetId:state.to==="auto"?"wgs84":state.to,presetLabel:"",
+        presetId:state.to==="auto"||state.to===LINKS?"wgs84":state.to,presetLabel:"",
         center:region||middle,regionView:!!region&&!snapshot,zoom:region?.zoom||14,layer:state.pointMapView?.layer||MapSupport.DEFAULT_BASEMAP});
       delete state.mapOutputRegion;save();
     }
@@ -3087,20 +3108,10 @@
       sheet.addEventListener('click',event=>{if(event.target===sheet)sheet.close();});
       menu.querySelector('.export-options').addEventListener('click',event=>{if(event.target.closest('button')&&!event.target.closest('button').disabled&&sheet.open)sheet.close();},true);
     }
-    $("#mapsCancel").addEventListener("click",closeMaps);
-    $("#mapsGpx").addEventListener("click",()=>{closeMaps();if(mapsFromPicker)$("#fieldExport").click();else openGpx();});
-    $("#mapsOverlay").addEventListener("keydown",e=>{
-      if(e.key==="Escape"){e.preventDefault();closeMaps();}
-      if(e.key==="Tab"){
-        const nodes=[...$("#mapsOverlay").querySelectorAll("button,a[href]")],first=nodes[0],last=nodes.at(-1);
-        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
-        else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
-      }
-    });
     $("#copyBtn").addEventListener("click",()=>{
       if(!state.points||!state.points.length)return;
       // Tabs put reference and name in their own spreadsheet columns, and a paste back in
-      // reads the name column as the point's name.
+      // reads the name column as the point's name. Links copy the same way: link, then name.
       const cells=outputCells(state.points),text=state.points.map((p,i)=>{ const [a,b]=cells[i]; return [a,b,RouteTools.oneLine(p.name)].filter(Boolean).join("\t"); }).join("\n");
       navigator.clipboard.writeText(text).then(()=>toast("Copied "+state.points.length+" points")).catch(()=>toast("Copy failed",true));
     });
@@ -3258,7 +3269,8 @@
       return read.map(r=>r.point?{point:{...r.point,lon:MapSupport.longitude(r.point.lon)},name:r.name}:{error:explain(r.error||"Could not read this line.")});
     }
     const field=globalThis.createFieldMap?.({readInput:readForPicker,ask,gridChoiceAlert,
-      onMaps:points=>{mapsFromPicker=true;exportToMaps(points);},
+      // Opens the points as one Google Maps route, or says why they need a link each.
+      onMaps:(points,connected)=>{const why=linksReason(points.length,connected);if(!why&&points.length)window.open(routeUrl(points),"_blank","noopener");return why;},
       // A crossing of point 1's reference area, as the converter reports it.
       boundary:(points,id)=>{
         try{
@@ -3310,7 +3322,7 @@
         return {text:p=>cells(p).join(" "),cells,columns,notice:[away,areaNotice(id,area,outside,(points||[]).length)].filter(Boolean).join(" "),area};
       },
       convertLabel:(system,points)=>{const to=converterPair(system,points).to;return to?"Convert to "+(GLOBAL_FORMATS.includes(to)?"Military grid":PRESETS[to].name):"Send to converter";},
-      onConvert:(points,connected,system)=>{
+      onConvert:(points,connected,system,links)=>{
         readRows();
         const filled=state.rows.filter(r=>r.some(v=>String(v??"").trim())).length;
         const warm=filled>0&&rowsKey()!==staleRows;
@@ -3326,6 +3338,7 @@
         // Added to rows in another grid, the picker's grid is used only if it holds them all.
         const pair=converterPair(system,all);
         importPoints(all,connected,pair.to,pair.from);
+        if(links)linksOutput(links);
         if(filled&&!warm)detect("Replaced "+filled+(filled===1?" row":" rows")+" from an earlier visit. Undo brings "+(filled===1?"it":"them")+" back.");
       }});
     $("#tab-field").addEventListener("click",()=>switchTab("field"));

@@ -26,7 +26,15 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  // built once per change and reused by the list, the copy and the crosshair readout.
  function writer(){if(!written)written=formatter(points,system);return written;}
  function coordinate(p){try{return writer().text(p);}catch(e){return e.message;}}
+ // Two points with one name are told apart on the map and in a GPX by numbering the
+ // repeat. The table says the same, so the name read here is the name seen there.
+ function uniqueNames(){
+  const fixed=RouteTools.labels(points);let changed=false;
+  points.forEach((p,i)=>{const own=RouteTools.oneLine(p.name);if(own&&fixed[i]!==own){p.name=fixed[i];changed=true;}});
+  return changed;
+ }
  function render(){
+  uniqueNames();
   $('fieldFormat').value=system==='globalutm'?'mgrs':system;$('fieldRoute').checked=connected;
   // MGRS or UTM is chosen in Settings, so the list names the format instead of offering it.
   $('fieldMilitaryFormatWrap').hidden=true;
@@ -39,7 +47,7 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
   const notes=[writer().notice,home&&system==='mgrs'&&home!==system?otherGridNotice(home,system):''].filter(Boolean);
   $('fieldAreaNote').textContent=notes.join(' ');
   $('fieldAreaNote').hidden=!notes.length;
-  $('fieldHint').textContent=$('fieldTap').checked?'Tap the map to add a point.':'Move the map to put the crosshair on a point, then press Add point.';
+  $('fieldHint').textContent=($('fieldTap').checked?'Tap the map to add a point.':'Move the map to put the crosshair on a point, then press Add point.')+(points.length?'':' Or paste coordinates in any form, or a map link, into the table.');
   $('fieldReadoutGrid').textContent=gridName(system)+(system==='mgrs'&&writer().area?' · '+writer().area:'');
   const list=$('fieldPoints');list.replaceChildren();
   const headings=writer().columns||['Easting','Northing'];
@@ -69,7 +77,12 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
     return cell;
    });
    const input=document.createElement('input');input.className='cell nm';input.value=p?.name||'';input.placeholder='Optional';input.setAttribute('aria-label','Point '+(i+1)+' name');
-   if(p)input.addEventListener('change',()=>{remember();p.name=input.value;save();draw();if(input.value.trim())named();});
+   if(p)input.addEventListener('change',()=>{
+    remember();p.name=input.value;
+    // Written into the boxes in place: redrawing the list would take the focus away.
+    if(uniqueNames())[...list.querySelectorAll('.nm')].forEach((box,k)=>{if(points[k])box.value=points[k].name||'';});
+    save();draw();if(input.value.trim())named();
+   });
    // A finished row is read like a paste of it, so it may be typed in any format too.
    // It is finished when focus leaves the row, or on Enter, never between its cells.
    const commit=()=>{
@@ -475,8 +488,11 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
  $('fieldClear').onclick=()=>{remember();points=[];refresh();unlocked();status('');};
  $('fieldCopy').onclick=async()=>{try{const write=writer();const rows=points.map(p=>[...write.cells(p),RouteTools.oneLine(p.name)].filter(Boolean).join('\t')).join('\n');await navigator.clipboard.writeText(rows);status('');toastOr('Copied '+points.length+(points.length===1?' point':' points'));}catch(e){status('Could not copy: '+e.message);}};
  $('fieldExport').onclick=()=>{const url=URL.createObjectURL(new Blob([RouteTools.gpx(points,connected)],{type:'application/gpx+xml'}));const a=document.createElement('a');a.href=url;a.download='mike-golf-romeo.gpx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
- $('fieldMaps').onclick=()=>onMaps(points.map((p,i)=>({...p,number:i+1})));
- $('fieldConvert').onclick=()=>{if(points.length>2000){status('Use GPX export for tracks over 2,000 points. The converter table supports smaller collections.');return;}onConvert(points,connected,system);};
+ const send=links=>{if(points.length>2000){status('Use GPX export for tracks over 2,000 points. The converter table supports smaller collections.');return;}onConvert(points,connected,system,links);};
+ // Points that cannot share one route link (not joined, or too many) go to the
+ // converter to be written as a link each; onMaps says why when that is so.
+ $('fieldMaps').onclick=()=>{const why=onMaps(points.map((p,i)=>({...p,number:i+1})),connected);if(why)send(why);};
+ $('fieldConvert').onclick=()=>send(false);
  $('fieldImport').onclick=()=>$('fieldFile').click();
  $('fieldFile').onchange=async()=>{const file=$('fieldFile').files[0];$('fieldFile').value='';if(!file)return;try{if(file.size>20*1024*1024)throw Error('GPX files must be smaller than 20 MB.');const result=RouteTools.parse(await file.text());
   await admit(result.points,()=>{remember();points.push(...result.points);connected=connected||result.connected;refresh();fit();status('');},{located:true});
