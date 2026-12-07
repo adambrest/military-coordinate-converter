@@ -62,7 +62,8 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  assert.equal(await page.evaluate(()=>savedName===document.querySelector('#fieldPoints .nm')),true,'route toggle retains point inputs');
  const styles=await page.evaluate(()=>['fieldUndo','undoBtn','fieldClear','clearAll'].map(id=>{const el=document.getElementById(id);return [el.className,el.querySelector('svg').outerHTML];}));
  assert.deepEqual(styles[0],styles[1]);assert.deepEqual(styles[2],styles[3]);
- await page.click('#tab-conv');await page.click('#selectMap');
+ // The picker's points are the converter's too, so this part starts from none.
+ if(await page.isEnabled('#fieldClear'))await page.click('#fieldClear');await page.click('#tab-conv');await page.click('#selectMap');
  await page.evaluate(()=>{pm.setView([1.35,103.82],15,{animate:false});});
  assert.equal(await page.locator('#pointGrid').isChecked(),true,'the grid choice carries across maps');
  await page.waitForFunction(()=>document.querySelectorAll('#pointMap .coordinate-grid-tile').length>0);

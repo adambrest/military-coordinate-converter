@@ -45,7 +45,8 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  await page.evaluate(()=>{let selected=false;aoMapTest.eachLayer(l=>{if(!selected&&l.options.aoCandidate&&!l.options.aoCandidate.invalid){selected=true;l.fire('click',{originalEvent:new MouseEvent('click')});}});});
  await page.click('#aoApply');await page.waitForFunction(()=>document.querySelectorAll('#fieldPoints .trow:not(.blank)').length===1);
  assert.equal(await page.locator('#fieldFormat').inputValue(),'thailand');assert.equal(await page.locator('#boundaryOverlay').isVisible(),false);
- await page.click('#tab-conv');await importGpx('#importGpxFile',[[14.00287,99.24459]]);
+ // The picker's point is a converter row too, so it is cleared for the import to stand alone.
+ await page.click('#fieldClear');await page.click('#tab-conv');await importGpx('#importGpxFile',[[14.00287,99.24459]]);
  await page.waitForFunction(()=>document.querySelectorAll('#toRows .trow:not(.placeholder)').length===1);
  assert.equal(await page.locator('#boundaryOverlay').isVisible(),false);
  const tableTop=()=>page.locator('#toRows').evaluate(el=>el.getBoundingClientRect().top);

@@ -1,14 +1,18 @@
 /* Independent map-first point collection. Uses the existing local coordinate engine. */
 (function(root){
 'use strict';
-root.createFieldMap=function({formatter,projection,presets,onConvert,helper,countryPresets=[],presetName=id=>id,localGrid=()=>null,presetHolds=()=>true,homeGrid=()=>null,otherGridNotice=()=>'',fineGrid=()=>false,readInput=async()=>[],ask=async()=>false,gridChoiceAlert=null,boundary=()=>null,onMaps=()=>{},globalFormat=()=> 'mgrs',setGlobalFormat=()=>{},convertLabel=()=>'Send to converter',toast=null,enabled=()=>true}){
+root.createFieldMap=function({formatter,projection,presets,onConvert,helper,countryPresets=[],presetName=id=>id,localGrid=()=>null,presetHolds=()=>true,homeGrid=()=>null,otherGridNotice=()=>'',fineGrid=()=>false,readInput=async()=>[],ask=async()=>false,gridChoiceAlert=null,boundary=()=>null,onMaps=()=>{},onChange=()=>{},globalFormat=()=> 'mgrs',setGlobalFormat=()=>{},convertLabel=()=>'Send to converter',toast=null,enabled=()=>true}){
  const $=id=>document.getElementById(id),key='mike-golf-romeo-field-v1';
  // `preferred` is a global grid someone chose by hand; `area` is the country grid the
  // view was last over, so a grid only changes on the way into or out of a country.
  let gps,fullScreen,imageExport,points=[],connected=false,system='mgrs',layer=MapSupport.DEFAULT_BASEMAP,map,markers,route,grid,view,undo=[],redo=[],bases,autoZoom,written=null,broad,target,preferred=null,area,choices={},labels;
  try{const s=JSON.parse(localStorage.getItem(key));if(s&&Array.isArray(s.points)){points=s.points.filter(RouteTools.valid).slice(0,20000);connected=!!s.connected;system=presets.includes(s.system)?s.system:'mgrs';layer=MapSupport.basemapId(s.basemapRevision===2?s.layer:(s.layer==='topo'?'street':s.layer));view=s.view;preferred=['mgrs','wgs84'].includes(s.preferred)?s.preferred:null;area=s.area;if(s.choices&&typeof s.choices==='object')choices=s.choices;}}catch(_){}
  const status=(t,kind='error',owner='input')=>{const el=$('fieldStatus');if(!t&&el.dataset.owner!==owner)return;el.textContent=t;el.dataset.owner=t?owner:'';el.classList.toggle('err',!!t&&kind==='error');};
- function save(){try{localStorage.setItem(key,JSON.stringify({points,connected,system,layer,view,preferred,area,choices,basemapRevision:2}));}catch(_){status('Device storage is full. Export your points before closing.');}}
+ // The converter holds these same points, and is told whenever they change here. A
+ // change it sent itself (applying) is not sent back.
+ let told=JSON.stringify([points,connected]),applying=false;
+ function announce(){const now=JSON.stringify([points,connected]);if(now===told)return;told=now;if(!applying)onChange(points.map(p=>({...p})),connected,system);}
+ function save(){try{localStorage.setItem(key,JSON.stringify({points,connected,system,layer,view,preferred,area,choices,basemapRevision:2}));}catch(_){status('Device storage is full. Export your points before closing.');}announce();}
  const snapshot=()=>JSON.stringify({points,connected,system});
  function historyButtons(){$('fieldUndo').disabled=!undo.length;$('fieldRedo').disabled=!redo.length;}
  function remember(){undo.push(snapshot());if(undo.length>30)undo.shift();redo=[];historyButtons();}
@@ -507,6 +511,12 @@ root.createFieldMap=function({formatter,projection,presets,onConvert,helper,coun
    written=null;pointFits=null;save();
   }
   if(!map)init();else if(points.length)fit();
-  written=null;render();offerGrids();target.update();requestAnimationFrame(()=>{map.invalidateSize({pan:false});grid.refresh();});},close(){gps?.clear();},getPoints:()=>points.map(p=>({...p}))};
+  written=null;render();offerGrids();target.update();requestAnimationFrame(()=>{map.invalidateSize({pan:false});grid.refresh();});},close(){gps?.clear();},getPoints:()=>points.map(p=>({...p})),state:()=>({points:points.map(p=>({...p})),connected,system}),
+  // The converter's points, taken as this list. One step for Undo here.
+  setPoints(list,joined){
+   applying=true;
+   try{remember();points=list.filter(RouteTools.valid).map(p=>({...p}));if(points[0])points[0].breakBefore=true;connected=!!joined;refresh();}
+   finally{applying=false;}
+  }};
 };
 })(globalThis);

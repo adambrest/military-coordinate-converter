@@ -49,7 +49,8 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  assert.equal(await page.locator('#fieldLabels').isChecked(),false,'the choice is remembered');
  await page.check('#fieldLabels');
  // ---- converter map: undo and redo the picks made there ----
- await page.click('#tab-conv');await page.click('#selectMap');await page.waitForFunction(()=>window.pm);
+ // The picker's points are the converter's too, so this part starts from none.
+ await page.click('#fieldClear');await page.click('#tab-conv');await page.click('#selectMap');await page.waitForFunction(()=>window.pm);
  await at('pm',1.35,103.82);await page.click('#pointContinue');
  await at('pm',1.36,103.83);await page.click('#pointContinue');
  await at('pm',1.37,103.84);

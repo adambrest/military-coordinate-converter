@@ -1218,7 +1218,9 @@
       // migration above never runs against a choice made after install.
       return { from:"auto", to:"wgs84", rows:[["","",""]], out:null, points:[], settings:defaultSettings(), basemapRevision:2, aoSelectionVersion:2, omitVersion:2, militaryVersion:3 };
     }
-    function save(){ try{ localStorage.setItem(STORAGE, JSON.stringify(state)); }catch(_){} }
+    // Set once the Point Picker exists: every saved change is offered to it.
+    let pickerSync=null;
+    function save(){ try{ localStorage.setItem(STORAGE, JSON.stringify(state)); }catch(_){} pickerSync?.(); }
 
     // Coordinates and Singapore MGR are always on, so there is always a grid and a
     // coordinate system to convert between.
@@ -1396,6 +1398,7 @@
             if(editStart&&editStart!==snapshot())rememberSnapshot(editStart);editStart=null;
             // Once focus has settled, so the box the reader moved to is not pulled away.
             if(had&&!rowsHaveContent())setTimeout(emptiedToAuto);
+            pickerSync?.();
           });
         });
         if(flexible)A.addEventListener("blur",e=>{
@@ -3195,8 +3198,6 @@
     }
     // Rows restored from an earlier visit are stale: points sent from the picker replace
     // them, and Undo brings them back. Rows entered on this visit are kept and added to.
-    let staleRows=null;
-    const rowsKey=()=>JSON.stringify(state.rows.map(r=>r.map(v=>String(v??"").trim())));
     $("#measureRoute").checked=state.measureRoute!==false;
     $("#measureRoute").addEventListener("change",()=>{state.measureRoute=$("#measureRoute").checked;if(!state.measureRoute)connectRule.turnedOff();if(state.measureRoute&&state.importedRoute?.points.every(p=>p.breakBefore))state.importedRoute.points.forEach((p,i)=>p.breakBefore=i===0);renderTo();save();});
     $("#importGpx").addEventListener("click",()=>$("#importGpxFile").click());
@@ -3279,6 +3280,86 @@
       }
       return read.map(r=>r.point?{point:{...r.point,lon:MapSupport.longitude(r.point.lon)},name:r.name}:{error:explain(r.error||"Could not read this line.")});
     }
+    /* ---- one list, two views ----
+       The converter's input rows and the Point Picker's points are the same points. A
+       change on either side is carried to the other at once: a move, a name, a new or
+       deleted point, the order, and whether they are joined. Each side keeps its own
+       way of writing them, and its own Undo.
+       A row is text and rounds its point (to 10 m in a four-figure grid), so a point the
+       picker holds exactly is never replaced by its row's rounding: while a row still
+       reads as the picker's point is written, the picker's point stands.
+       Tracks over 2,000 points stay in the picker alone, as the table cannot hold them. */
+    let syncReady=false,syncing=false,lastSynced="",convertOnOpen=false,syncTimer;
+    const rowCoords=r=>[r[0],r[1],r[3]||""].map(v=>String(v??"").trim()).join("|");
+    function converterPoints(){
+      let current;try{current=existingMapPoints(true);}catch(_){return null;}
+      const exact=field.getPoints(),used=new Set(),written=state.from!=="auto";
+      const keyOf=p=>{try{return rowCoords(inputRow(p,state.from));}catch(_){return null;}};
+      let byKey=null;
+      const others=key=>{
+        if(!byKey){byKey=new Map();exact.forEach((p,k)=>{const own=keyOf(p);if(own===null)return;if(!byKey.has(own))byKey.set(own,[]);byKey.get(own).push(k);});}
+        return (byKey.get(key)||[]).find(k=>!used.has(k))??-1;
+      };
+      const points=current.points.map((p,i)=>{
+        const fresh={lat:p.lat,lon:MapSupport.longitude(p.lon),name:p.name||""};if(p.digits!==undefined)fresh.digits=p.digits;
+        if(!written)return fresh;
+        const key=rowCoords(state.rows[p.number-1]);
+        const k=exact[i]&&!used.has(i)&&keyOf(exact[i])===key?i:others(key);
+        if(k<0)return fresh;
+        used.add(k);return {...exact[k],name:p.name||""};
+      });
+      const connected=$("#measureRoute").checked;
+      return {points,connected,signature:JSON.stringify([points.map(p=>[p.lat,p.lon,p.name||"",!!p.breakBefore]),connected])};
+    }
+    function pointsToPicker(){
+      if(!syncReady||syncing||!field||field.getPoints().length>2000)return;
+      const mine=converterPoints();if(!mine||mine.signature===lastSynced)return;
+      lastSynced=mine.signature;syncing=true;
+      try{field.setPoints(mine.points,mine.connected);}finally{syncing=false;}
+    }
+    // prefer: the grid to write the rows in when it can hold every point (the picker's,
+    // when its points are sent across by hand). Otherwise the rows stay in the grid they
+    // are in, then the picker's, then coordinates, whichever first holds them all.
+    function rowsFromPicker(points,connected,system,prefer){
+      if(!syncReady||syncing||points.length>2000)return;
+      syncing=true;
+      try{
+        readRows();
+        const before=snapshot(),was=JSON.stringify([state.from,state.rows]);
+        let current={points:[]};try{current=existingMapPoints(true);}catch(_){}
+        // Rows that are not points yet (unreadable, or named and waiting) are kept below.
+        const mine=new Set(current.points.map(p=>p.number-1));
+        const kept=state.rows.filter((r,i)=>!mine.has(i)&&r.some(v=>String(v??"").trim()));
+        let rows=state.rows,from=state.from;
+        if(points.length){
+          const holds=id=>id&&id!=="auto"&&id!==LINKS&&PRESETS[id]&&presetEnabled(id)&&points.every(p=>!outsidePreset(id,p)&&(!GLOBAL_FORMATS.includes(id)||(p.lat>=-80&&p.lat<=84)));
+          from=[prefer,state.from,system].find(holds)||"wgs84";
+          if(from!==state.from){
+            state.from=from;if(PRESETS[from].kind!=="latlong"){lastGridFrom=from;state.lastGridFrom=from;}
+            fillArea(points,from);pickOutput(from,points);
+          }
+          rows=[...points.map(p=>inputRow(p,from)),...kept];
+        }else if(kept.length)rows=kept;
+        else{rows=[["","",""]];from="auto";}
+        const joined=$("#measureRoute").checked!==connected;
+        if(JSON.stringify([from,rows])!==was||joined){
+          rememberSnapshot(before);
+          state.rows=rows;state.from=from;state.points=[];
+          if(from==="auto"){delete state.pendingGrid;state.explicitInput=false;}
+          $("#measureRoute").checked=connected;state.measureRoute=connected;
+          renderFrom();
+          // Measured on the picker's exact points, so the distance agrees with the map's.
+          try{state.importedRoute={signature:routeSignature(existingMapPoints().points),points:points.map(p=>({...p}))};}catch(_){}
+          renderTo();updatePairState();detect("");setBottomError("");save();
+          // The output is worked out when the converter is next looked at, so no
+          // question it may need to ask opens over the map.
+          convertOnOpen=rowsHaveContent();
+        }
+        lastSynced=converterPoints()?.signature||"";
+      }catch(_){}
+      finally{syncing=false;}
+    }
+    pickerSync=()=>{clearTimeout(syncTimer);syncTimer=setTimeout(pointsToPicker,0);};
     const field=globalThis.createFieldMap?.({readInput:readForPicker,ask,gridChoiceAlert,
       // Opens the points as one Google Maps route, or says why they need a link each.
       onMaps:(points,connected)=>{const why=linksReason(points.length,connected);if(!why&&points.length)window.open(routeUrl(points),"_blank","noopener");return why;},
@@ -3333,25 +3414,18 @@
         return {text:p=>cells(p).join(" "),cells,columns,notice:[away,areaNotice(id,area,outside,(points||[]).length)].filter(Boolean).join(" "),area};
       },
       convertLabel:(system,points)=>{const to=converterPair(system,points).to;return to?"Convert to "+(GLOBAL_FORMATS.includes(to)?"Military grid":PRESETS[to].name):"Send to converter";},
+      // The points are here already; sending them across writes them in the picker's
+      // grid, picks the output that goes with it, and converts.
       onConvert:(points,connected,system,links)=>{
-        readRows();
-        const filled=state.rows.filter(r=>r.some(v=>String(v??"").trim())).length;
-        const warm=filled>0&&rowsKey()!==staleRows;
-        let prior=[];
-        if(warm){
-          // Rows entered on this visit are kept, and the points are added after them.
-          const current=existingMapPoints();if(current.unresolved){toast("Resolve converter rows before sending points",true);return;}
-          if(current.points.length+points.length>2000){toast("Converter supports up to 2,000 points",true);return;}
-          prior=state.importedRoute?.signature===routeSignature(current.points)?state.importedRoute.points:current.points;
-        }
-        const incoming=points.map((p,i)=>({...p,breakBefore:i===0||p.breakBefore}));
-        const all=[...prior,...incoming];
-        // Added to rows in another grid, the picker's grid is used only if it holds them all.
-        const pair=converterPair(system,all);
-        importPoints(all,connected,pair.to,pair.from);
+        rowsFromPicker(points,connected,system,system);
+        const to=converterPair(state.from,points).to;
+        if(!links&&to&&outputAllowed(to)){state.to=to;state.explicitOutput=false;}
+        updatePairState();convertOnOpen=false;
+        if(rowsHaveContent())convert();
+        save();switchTab("conv");
         if(links)linksOutput(links);
-        if(filled&&!warm)detect("Replaced "+filled+(filled===1?" row":" rows")+" from an earlier visit. Undo brings "+(filled===1?"it":"them")+" back.");
-      }});
+      },
+      onChange:(points,connected,system)=>rowsFromPicker(points,connected,system)});
     $("#tab-field").addEventListener("click",()=>switchTab("field"));
     // The Point Picker is the opening view, and it needs switchTab to build its map.
     // Waiting for the document keeps a Leaflet map from being built mid-parse.
@@ -3364,7 +3438,9 @@
       $("#tab-conv").classList.toggle("on",t==="conv"); $("#tab-set").classList.toggle("on",t==="set");
       $("#view-conv").classList.toggle("on",t==="conv"); $("#view-set").classList.toggle("on",t==="set");
       $("#tab-field").classList.toggle("on",t==="field");$("#view-field").classList.toggle("on",t==="field");
-      if(t==="field")field?.open();else field?.close?.();
+      // Anything still being typed in the converter is read before the map shows it.
+      if(t==="field"){if(syncReady){readRows();clearTimeout(syncTimer);pointsToPicker();}field?.open();}else field?.close?.();
+      if(t==="conv"&&convertOnOpen){convertOnOpen=false;if(rowsHaveContent()&&!(state.points||[]).length&&!document.querySelector(".overlay.open"))convert();}
       if(t==="set") renderSettings();
     }
 
@@ -3571,7 +3647,11 @@
     renderFrom(); updatePairState(); renderTo(); settleAutoRows();
     // Output is recomputed rather than stored, so the page reopens as it was left.
     if(state.from!=="auto"&&rowsHaveContent()){restoring=true;try{convert();}catch(_){}finally{restoring=false;}}
-    readRows();if(rowsHaveContent())staleRows=rowsKey();
+    // From the first moment the two lists are one. Points already in the picker are
+    // what the map opens on, so they are written into the rows; with none there, the
+    // rows' points go to the picker.
+    syncReady=true;
+    if(field){const held=field.state();if(held.points.length)rowsFromPicker(held.points,held.connected,held.system);else pointsToPicker();}
     // A fresh page starts where the reader is. Cloudflare's edge says roughly where the
     // request came from (checked against the device clock); the maps open over that
     // town, the Point Picker writes in the grid used on that ground, and the converter

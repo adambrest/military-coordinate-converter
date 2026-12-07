@@ -9,7 +9,8 @@
     "test:table": "node tests/picker-table.cjs",
     "test:history": "node tests/map-history.cjs",
     "test:feedback": "node tests/feedback-browser.cjs",
-    "test:map": "node tests/map-behavior.cjs"
+    "test:map": "node tests/map-behavior.cjs",
+    "test:sync": "node tests/sync-browser.cjs"
   },
   "devDependencies": {
     "jsdom": "26.1.0",
