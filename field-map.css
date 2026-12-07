@@ -70,7 +70,7 @@ body:has(.map-fullscreen-active) .field-map-panel,body:has(.map-fullscreen-activ
 .snapshot-stage{position:fixed;left:-20000px;top:0;pointer-events:none;z-index:-1;background:#d9e2e8}
 /* Names and grid numbers keep the size they have on the map, however much larger the
    picture is drawn (--snapshot-scale). */
-.snapshot-stage .chosen-point-label{font-size:calc(11px*var(--snapshot-scale,1.25));max-width:calc(180px*var(--snapshot-scale,1.25));padding:calc(1px*var(--snapshot-scale,1.25)) calc(4px*var(--snapshot-scale,1.25));border:0;box-shadow:none}
+.snapshot-stage .chosen-point-label{font-size:calc(11px*var(--snapshot-scale,1.25));max-width:calc(120px*var(--snapshot-scale,1.25));padding:calc(1px*var(--snapshot-scale,1.25)) calc(4px*var(--snapshot-scale,1.25));border:0;box-shadow:none}
 /* The gap Leaflet leaves between a point and its name grows with the picture too. */
 .snapshot-stage .leaflet-tooltip-top{margin-top:calc(-6px*var(--snapshot-scale,1))}.snapshot-stage .leaflet-tooltip-bottom{margin-top:calc(6px*var(--snapshot-scale,1))}
 .snapshot-stage .leaflet-tooltip-left{margin-left:calc(-6px*var(--snapshot-scale,1))}.snapshot-stage .leaflet-tooltip-right{margin-left:calc(6px*var(--snapshot-scale,1))}

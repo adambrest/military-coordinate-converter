@@ -1493,11 +1493,15 @@
     }
 
     /* ---- append a coordinate chosen with the map crosshair ---- */
-    function existingMapPoints(){
-      const points=[];let unresolved=0;
+    // For the map (named): a row named ahead of its coordinates is waiting for a pick,
+    // not broken, so it is listed as waiting instead of counted as unresolved.
+    function existingMapPoints(named=false){
+      const points=[],waiting=[];let unresolved=0;
       state.rows.forEach((r,i)=>{
         const fields=$("#fromRows").children[i];
-        if(!fields.querySelector(".a").value.trim()&&!r[1].trim()&&!r[2].trim()&&!isWholeSquareRow(i))return;
+        const blank=!fields.querySelector(".a").value.trim()&&!r[1].trim()&&!isWholeSquareRow(i);
+        if(blank&&!r[2].trim())return;
+        if(blank&&named&&state.from!=="auto"){waiting.push(i);return;}
         let p;
         if(state.from==="auto"){
           const raw=[r[0],r[1]].filter(Boolean).join(" ");
@@ -1509,7 +1513,7 @@
         if(!p.error&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180){points.push({...p,name:r[2].trim(),number:i+1});}
         else unresolved++;
       });
-      return {points,unresolved};
+      return {points,unresolved,waiting};
     }
     function mapPointPreview(point,opts){
       const id=opts.presetId,p=PRESETS[id];
@@ -1542,7 +1546,7 @@
     function addMapPoint(point,view,approved=false){
       const result=mapPointPreview(point,pointOptions);if(result.error)return result;
       readRows();
-      const currentBefore=existingMapPoints(),id=pointOptions.presetId;
+      const currentBefore=existingMapPoints(true),id=pointOptions.presetId;
       const crossing=result.crossing;
       const points=[...currentBefore.points,point],automatic=pointOptions.autoDetect;
       const match=enabledGrid(points);
@@ -1587,11 +1591,14 @@
         const current=existingMapPoints();if(current.unresolved)return {error:"Resolve the existing pasted coordinates first."};
         state.rows=current.points.map(p=>[...llCells(p.lat,p.lon),p.name]);state.from="wgs84";
       }else if(state.rows.length===1&&state.rows[0].every(v=>!String(v).trim()))state.rows=[];
-      state.rows.push([...result.cells,"",...(result.square?[result.square]:[])]);
+      // The pick fills the first row that was named and left waiting for it; only with
+      // none waiting does it add a row of its own.
+      const picked=[...result.cells,"",...(result.square?[result.square]:[])],slot=state.from==="auto"?undefined:currentBefore.waiting[0];
+      if(slot!==undefined&&state.rows[slot]){picked[2]=state.rows[slot][2];state.rows[slot]=picked;}else state.rows.push(picked);
       state.lastLocation={...point};state.pointMapView={...point,...view};
       if(state.to!==LINKS&&(automatic||target!==state.to)){state.to=target;state.explicitOutput=false;}
       state.points=[];renderFrom();renderTo();updatePairState();save();
-      const current=existingMapPoints();
+      const current=existingMapPoints(true);
       // An incomplete pre-existing row must not open another modal over this picker.
       pointOptions={...pointOptions,...current};
       // Five points picked within fifteen seconds are a route being traced, so join them,
@@ -1627,7 +1634,7 @@
       });
     }
     $("#selectMap").addEventListener("click",()=>{
-      readRows();const current=existingMapPoints(),id=state.from==="auto"?"wgs84":state.from,p=PRESETS[id];
+      readRows();const current=existingMapPoints(true),id=state.from==="auto"?"wgs84":state.from,p=PRESETS[id];
       const savedView=state.pointMapView;
       const last=current.points.at(-1)||(savedView?.presetId===id?savedView:null);
       const previous=last&&(!p.bbox||presetContains(id,last.lat,last.lon))?last:null;

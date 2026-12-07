@@ -46,20 +46,29 @@
    if(style.display==='none'||style.visibility==='hidden'||el.classList.contains('off')||!box.width)continue;
    const sized=el.matches('.chosen-point-label,.grid-label-edge'),shown=parseFloat(style.fontSize);
    const fontSize=sized?shown:Math.max(13,shown*u),font=`${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-   const leading=sized?parseFloat(style.lineHeight)||fontSize:fontSize*1.3,inner=box.width-(sized?parseFloat(style.paddingLeft||0)+parseFloat(style.paddingRight||0)-1:0);
-   const x=box.left-base.left+box.width/2;let y=box.top-base.top+parseFloat(style.paddingTop||0)+(sized?(leading-fontSize)/2:-(fontSize-shown)/2);
-   // Point names and grid numbers sit on the white backing they have on the map.
-   if(sized){
-    const left=box.left-base.left,top=box.top-base.top;ctx.beginPath();
-    if(ctx.roundRect)ctx.roundRect(left,top,box.width,box.height,4*u);else ctx.rect(left,top,box.width,box.height);
-    ctx.fillStyle='rgba(255,255,255,.92)';ctx.fill();ctx.lineWidth=Math.max(1,u/2);ctx.strokeStyle='rgba(30,58,95,.25)';ctx.stroke();
-   }
-   ctx.font=font;let line='';
+   const padX=sized?parseFloat(style.paddingLeft||0):0,padY=sized?parseFloat(style.paddingTop||0):0;
+   const leading=sized?parseFloat(style.lineHeight)||fontSize:fontSize*1.3;
+   // A long name stacks at the width it stacks at on the map.
+   const limit=sized?(parseFloat(style.maxWidth)||Infinity)-2*padX:Math.max(40,box.width);
+   ctx.font=font;const lines=[];let line='';
    for(const word of el.textContent.trim().split(/\s+/)){
     const next=line?line+' '+word:word;
-    if(line&&ctx.measureText(next).width>Math.max(40,inner)){drawText(ctx,line,x,y,font,'center',!sized);y+=leading;line=word;}else line=next;
+    if(line&&ctx.measureText(next).width>limit){lines.push(line);line=word;}else line=next;
    }
-   if(line)drawText(ctx,line,x,y,font,'center',!sized);
+   if(line)lines.push(line);
+   const x=box.left-base.left+box.width/2;let y=box.top-base.top-(fontSize-shown)/2;
+   // Point names and grid numbers sit on the white backing they have on the map. It is
+   // measured from the letters as this canvas draws them, never from the page's box:
+   // the two can set the same font a little differently, and the backing has to fit
+   // what is actually drawn, every line of it.
+   if(sized){
+    const width=Math.max(...lines.map(text=>ctx.measureText(text).width))+2*padX,height=lines.length*leading+2*padY;
+    const left=x-width/2,top=box.top-base.top+box.height/2-height/2;ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(left,top,width,height,4*u);else ctx.rect(left,top,width,height);
+    ctx.fillStyle='rgba(255,255,255,.92)';ctx.fill();ctx.lineWidth=Math.max(1,u/2);ctx.strokeStyle='rgba(30,58,95,.25)';ctx.stroke();
+    y=top+padY+(leading-fontSize)/2;
+   }
+   for(const text of lines){drawText(ctx,text,x,y,font,'center',!sized);y+=leading;}
   }
   // Draw a metric ruler in the exported frame, independent of hidden UI controls.
   const maxWidth=Math.min(160*u,canvas.width/3),mid=canvas.height/2;

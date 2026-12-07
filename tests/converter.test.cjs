@@ -2079,9 +2079,9 @@ test('only actual active input setting changes require conversion again',async()
 });
 
 /* ---- v2 reference areas ---- */
-test('the app reports version 4.1.1',()=>{
+test('the app reports version 4.1.2',()=>{
   const a=app();
-  try{assert.equal(a.$('#appVersion').textContent,'v4.1.1');assert.match(read('version.js'),/APP_VERSION = "4\.1\.1"/);
+  try{assert.equal(a.$('#appVersion').textContent,'v4.1.2');assert.match(read('version.js'),/APP_VERSION = "4\.1\.2"/);
     const logo=a.$('header h1 .logo');assert.ok(logo,'the header shows the app icon');assert.equal(logo.getAttribute('src'),'icons/logo-64.png');assert.equal(logo.getAttribute('alt'),'');}
   finally{a.dom.window.close();}
 });
@@ -2702,5 +2702,17 @@ test('a repeated point name is numbered in the table, as it is on the map and in
     // Typed into a row, the repeat is numbered in its own box.
     const third=a.w.document.querySelectorAll('#fromRows .nm')[2];third.dispatchEvent(new a.w.Event('focus'));third.value='alpha';third.dispatchEvent(new a.w.Event('change',{bubbles:true}));
     assert.equal(a.w.document.querySelectorAll('#fromRows .nm')[2].value,'alpha (3)');assert.equal(a.state().rows[2][2],'alpha (3)');
+  }finally{a.dom.window.close();}
+});
+test('a map pick fills the row that was named and left waiting, and adds a row only when none is',()=>{
+  const a=app(undefined,false,false);
+  try{
+    a.paste('1.35, 103.82 Alpha');a.$('#addRow').click();
+    const name=a.w.document.querySelectorAll('#fromRows .nm')[1];name.dispatchEvent(new a.w.Event('focus'));name.value='Bravo';name.dispatchEvent(new a.w.Event('change',{bubbles:true}));
+    a.$('#selectMap').click();assert.equal(a.w.pointOptions.unresolved,0,'a named row waiting for its point is not an error on the map');
+    a.w.pointPickerHooks.onConfirm({lat:1.36,lon:103.83},{zoom:16,layer:'street'});
+    assert.equal(a.state().rows.length,2,'no third row');assert.equal(a.state().rows[1][2],'Bravo');assert.match(a.state().rows[1][0],/1\.36/);
+    a.w.pointPickerHooks.onConfirm({lat:1.37,lon:103.84},{zoom:16,layer:'street'});
+    assert.equal(a.state().rows.length,3,'with no row waiting, the next pick adds one');assert.equal(a.state().rows[2][2],'');
   }finally{a.dom.window.close();}
 });

@@ -114,6 +114,16 @@
     const pin=L.circleMarker([p.lat,p.lon],{radius:6,color:'#fff',weight:1.5,fillColor:'#2563eb',fillOpacity:1,interactive:!!onClick,labelRank:p.number??1e6})
       .bindTooltip(label,{permanent:true,direction:'top',offset:[0,-5],className:'map-point-label chosen-point-label'})
       .on('click',e=>{L.DomEvent.stopPropagation(e);onClick?.(p);});
+    // A name that stacks leaves its box as wide as the limit it wrapped at, wider than
+    // any of its lines. The box is brought in to the longest line, then put back over
+    // the point, so the white backing always fits the words.
+    pin.on('tooltipopen',e=>{
+      const box=e.tooltip.getElement();if(!box)return;
+      box.style.width='';
+      const style=getComputedStyle(box),edges=['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((sum,k)=>sum+(parseFloat(style[k])||0),0);
+      const fitted=Math.ceil(label.getBoundingClientRect().width+edges);
+      if(fitted<box.getBoundingClientRect().width-1){box.style.width=fitted+'px';e.tooltip.update();}
+    });
     const wrap=()=>pin.setLatLng([p.lat,p.lon+360*Math.round((map.getCenter().lng-p.lon)/360)]);
     pin.on('add',()=>{wrap();map.on('moveend',wrap);});pin.on('remove',()=>map.off('moveend',wrap));
     return pin;
