@@ -44,6 +44,10 @@ for(const [engine,mobile] of [[chromium,false],[webkit,true]]){
  assert.equal(leaks,0,'fractional satellite zoom must not expose light tile seams');
  await page.evaluate(()=>tiles._setZoomTransform(tiles._levels[tiles._tileZoom],fm.getCenter(),15));
  await page.keyboard.press('Escape');assert.equal(await page.locator('.map-fullscreen-active').count(),0);
+ // The × in the top right closes a full-screen map, and is not there otherwise.
+ assert.equal(await page.locator('#fieldMap .map-fullscreen-close').isVisible(),false);
+ await page.click('#fieldMap .map-fullscreen a');assert.equal(await page.locator('#fieldMap .leaflet-top.leaflet-right .map-fullscreen-close').isVisible(),true);
+ await page.click('#fieldMap .map-fullscreen-close a');assert.equal(await page.locator('.map-fullscreen-active').count(),0);assert.equal(await page.locator('#fieldMap .map-fullscreen a').getAttribute('aria-pressed'),'false');
  await page.evaluate(()=>{
    window.cleared=[];
    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(success,error,opts){window.fix=success;window.gpsOptions=opts;return 12;},clearWatch(id){cleared.push(id);}}});

@@ -1428,9 +1428,9 @@ test('UTM input in Singapore is written in Singapore MGR unless another grid is 
 
 
 /* ---- v2 reference areas ---- */
-test('the app reports version 4.2.0',()=>{
+test('the app reports version 4.2.1',()=>{
   const a=app();
-  try{assert.equal(a.$('#appVersion').textContent,'v4.2.0');assert.match(read('version.js'),/APP_VERSION = "4\.2\.0"/);
+  try{assert.equal(a.$('#appVersion').textContent,'v4.2.1');assert.match(read('version.js'),/APP_VERSION = "4\.2\.1"/);
     const logo=a.$('header h1 .logo');assert.ok(logo,'the header shows the app icon');assert.equal(logo.getAttribute('src'),'icons/logo-64.png');assert.equal(logo.getAttribute('alt'),'');}
   finally{a.dom.window.close();}
 });

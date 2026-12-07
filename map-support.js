@@ -614,6 +614,9 @@
     const icon=on=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(on?'M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5':'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5')+'"/></svg>';
     const button=mapButton(map,{position:"topleft",className:"map-fullscreen",title:"Maximize map",icon:icon(false),onClick:()=>set(!active)});
     button.node().setAttribute('aria-pressed','false');
+    // A full-screen map is also left by the × where a window's close button sits; it
+    // shows only while the map is maximized.
+    mapButton(map,{position:"topright",className:"map-fullscreen-close",title:"Restore map size",icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',onClick:()=>set(false)});
     function set(on,focus=true){
       if(on===active)return;active=on;
       const center=map.getCenter(),zoom=map.getZoom(),before=host.getBoundingClientRect();

@@ -51,6 +51,8 @@ body:has(.map-fullscreen-active) .field-map-panel,body:has(.map-fullscreen-activ
 .map-fullscreen a{font-size:24px}
 .map-fullscreen svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .map-fullscreen a[aria-pressed="true"]{background:#2563eb;color:white}
+.map-fullscreen-close{display:none}.map-fullscreen-active .map-fullscreen-close{display:block}
+.map-fullscreen-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .field-map-panel.map-fullscreen-active{display:flex;flex-direction:column;border:0;border-radius:0;background:var(--panel)}
 .field-map-panel.map-fullscreen-active .field-tools,.field-map-panel.map-fullscreen-active .field-readout{flex-shrink:0}
 .field-map-panel.map-fullscreen-active .field-map-wrap{flex:1;min-height:0}
