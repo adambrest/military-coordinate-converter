@@ -30,8 +30,9 @@
  const textSelector='.leaflet-tooltip,.country-name,.broad-name,.grid-label-edge';
  // The white edge is a fifth of the letter height: enough to lift text off any ground,
  // not so much that small letters fill in.
- function drawText(ctx,text,x,y,font='600 14px system-ui',align='left'){
-  ctx.save();ctx.font=font;ctx.textAlign=align;ctx.textBaseline='top';ctx.lineJoin='round';ctx.strokeStyle='white';ctx.lineWidth=Math.max(2,parseFloat(font.match(/([\d.]+)px/)?.[1]||14)*.2);ctx.strokeText(text,x,y);ctx.fillStyle='#172b40';ctx.fillText(text,x,y);ctx.restore();
+ // Text on a white backing of its own needs no edge.
+ function drawText(ctx,text,x,y,font='600 14px system-ui',align='left',edge=true){
+  ctx.save();ctx.font=font;ctx.textAlign=align;ctx.textBaseline='top';ctx.lineJoin='round';ctx.strokeStyle='white';ctx.lineWidth=Math.max(2,parseFloat(font.match(/([\d.]+)px/)?.[1]||14)*.2);if(edge)ctx.strokeText(text,x,y);ctx.fillStyle='#172b40';ctx.fillText(text,x,y);ctx.restore();
  }
  // Everything written on the picture is sized by how much larger than the screen it
  // is drawn (u), so it reads the size it did on the map instead of shrinking as the
@@ -44,14 +45,21 @@
    const style=getComputedStyle(el),box=el.getBoundingClientRect();
    if(style.display==='none'||style.visibility==='hidden'||el.classList.contains('off')||!box.width)continue;
    const sized=el.matches('.chosen-point-label,.grid-label-edge'),shown=parseFloat(style.fontSize);
-   const fontSize=Math.max(13,sized?shown:shown*u),font=`${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-   const x=box.left-base.left+box.width/2;let y=box.top-base.top+parseFloat(style.paddingTop||0)-(fontSize-shown)/2;
+   const fontSize=sized?shown:Math.max(13,shown*u),font=`${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
+   const leading=sized?parseFloat(style.lineHeight)||fontSize:fontSize*1.3,inner=box.width-(sized?parseFloat(style.paddingLeft||0)+parseFloat(style.paddingRight||0)-1:0);
+   const x=box.left-base.left+box.width/2;let y=box.top-base.top+parseFloat(style.paddingTop||0)+(sized?(leading-fontSize)/2:-(fontSize-shown)/2);
+   // Point names and grid numbers sit on the white backing they have on the map.
+   if(sized){
+    const left=box.left-base.left,top=box.top-base.top;ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(left,top,box.width,box.height,4*u);else ctx.rect(left,top,box.width,box.height);
+    ctx.fillStyle='rgba(255,255,255,.92)';ctx.fill();ctx.lineWidth=Math.max(1,u/2);ctx.strokeStyle='rgba(30,58,95,.25)';ctx.stroke();
+   }
    ctx.font=font;let line='';
    for(const word of el.textContent.trim().split(/\s+/)){
     const next=line?line+' '+word:word;
-    if(line&&ctx.measureText(next).width>Math.max(40,box.width)){drawText(ctx,line,x,y,font,'center');y+=fontSize*1.3;line=word;}else line=next;
+    if(line&&ctx.measureText(next).width>Math.max(40,inner)){drawText(ctx,line,x,y,font,'center',!sized);y+=leading;line=word;}else line=next;
    }
-   if(line)drawText(ctx,line,x,y,font,'center');
+   if(line)drawText(ctx,line,x,y,font,'center',!sized);
   }
   // Draw a metric ruler in the exported frame, independent of hidden UI controls.
   const maxWidth=Math.min(160*u,canvas.width/3),mid=canvas.height/2;

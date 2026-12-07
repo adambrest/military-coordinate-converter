@@ -206,7 +206,7 @@ const routePage=await popup;assert.match(routePage.url(),/google\.[^/]+\/maps\/d
 await page.uncheck('#fieldRoute');await page.click('#fieldExportMenu .export-trigger');await page.click('#fieldMaps');
 await page.waitForFunction(()=>document.getElementById('view-conv').classList.contains('on')&&document.getElementById('toSys').value==='gmaps');
 assert.equal(await page.locator('#toRows a.cell').count(),4,'Export to Maps writes one Google Maps link per point');
-assert.match(await page.locator('#toRows a.cell').first().getAttribute('href'),/^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+assert.match(await page.locator('#toRows a.cell').first().getAttribute('href'),/^https:\/\/maps\.google\.com\/\?q=/);
 await page.click('#tab-field');await page.check('#fieldRoute');
 const download=page.waitForEvent('download');await page.click('#fieldExportMenu .export-trigger');await page.click('#fieldExport');const d=await download;assert.equal(d.suggestedFilename(),'mike-golf-romeo.gpx');
 await page.click('.field-tools [data-layer="satellite"]');await context.setOffline(true);await page.click('#fieldAdd');assert.equal(await page.locator('#fieldPoints li').count(),5,'adding coordinates works without tiles');await context.setOffline(false);

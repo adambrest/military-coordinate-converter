@@ -2079,9 +2079,9 @@ test('only actual active input setting changes require conversion again',async()
 });
 
 /* ---- v2 reference areas ---- */
-test('the app reports version 4.1.0',()=>{
+test('the app reports version 4.1.1',()=>{
   const a=app();
-  try{assert.equal(a.$('#appVersion').textContent,'v4.1.0');assert.match(read('version.js'),/APP_VERSION = "4\.1\.0"/);
+  try{assert.equal(a.$('#appVersion').textContent,'v4.1.1');assert.match(read('version.js'),/APP_VERSION = "4\.1\.1"/);
     const logo=a.$('header h1 .logo');assert.ok(logo,'the header shows the app icon');assert.equal(logo.getAttribute('src'),'icons/logo-64.png');assert.equal(logo.getAttribute('alt'),'');}
   finally{a.dom.window.close();}
 });
@@ -2650,13 +2650,15 @@ test('Google Maps links are an output: one named link per row, copied as link th
     assert.equal(a.state().to,'gmaps');assert.equal(a.$('#toName').textContent,'Google Maps links');
     const rows=[...a.w.document.querySelectorAll('#toRows .trow')];assert.equal(rows.length,2);
     const link=rows[0].querySelector('a.cell');
-    assert.equal(link.getAttribute('href'),'https://www.google.com/maps/search/?api=1&query=1.350000,103.820000');assert.equal(link.target,'_blank');
+    assert.equal(link.getAttribute('href'),'https://maps.google.com/?q=1.35,103.82');assert.equal(link.target,'_blank');assert.equal(link.textContent,'maps.google.com/?q=1.35,103.82','shown without the scheme');
     assert.equal(rows[0].querySelector('.nm').value,'Alpha');assert.equal(rows[0].querySelector('.b'),null,'a link takes the place of both reference columns');
     a.$('#copyBtn').click();await new Promise(r=>setTimeout(r,0));
-    assert.equal(copied,'https://www.google.com/maps/search/?api=1&query=1.350000,103.820000\tAlpha\nhttps://www.google.com/maps/search/?api=1&query=1.360000,103.830000');
+    assert.equal(copied,'https://maps.google.com/?q=1.35,103.82\tAlpha\nhttps://maps.google.com/?q=1.36,103.83');
     // The choice outlives new input and a reload, and swaps back in as coordinates.
     a.paste('1.37, 103.84');assert.equal(a.state().to,'gmaps');
     const b=app(a.state(),false,false);try{assert.equal(b.state().to,'gmaps');assert.equal(b.$('#toSys').value,'gmaps');}finally{b.dom.window.close();}
+    // The app reads its own links back.
+    const c=app(undefined,false,false);try{c.paste('https://maps.google.com/?q=1.35,103.82');assert.ok(Math.abs(c.state().points?.[0]?.lat-1.35)<1e-6&&Math.abs(c.state().points[0].lon-103.82)<1e-6);}finally{c.dom.window.close();}
     a.$('#swapBtn').click();assert.equal(a.state().from,'wgs84');assert.notEqual(a.state().from,'gmaps');
   }finally{a.dom.window.close();}
 });
